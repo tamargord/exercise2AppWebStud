@@ -12,11 +12,20 @@ import socket
 import sqlite3
 import qrcode
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from functools import wraps
 from contextlib import contextmanager
 
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+
+
+ISRAEL_TIME = ZoneInfo("Asia/Jerusalem")
+
+
+def israel_time(value, format="%d/%m/%Y %H:%M:%S"):
+    """Show stored UTC timestamps in Israel's local time, including DST."""
+    return datetime.fromisoformat(value).astimezone(ISRAEL_TIME).strftime(format)
 
 
 class AttendanceRepository:
@@ -133,6 +142,7 @@ def local_address():
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    app.add_template_filter(israel_time, "israel_time")
     app.config.update(MAX_CONTENT_LENGTH=16_384, SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax")
     if test_config is None:
@@ -299,12 +309,12 @@ def create_app(test_config=None):
         lesson = lesson_or_404(code)
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in time (UTC)"])
+        writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in date and time (Israel - Asia/Jerusalem)"])
         def safe_cell(value):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for record in repo.records(lesson["id"]):
             writer.writerow([lesson["id"], safe_cell(lesson["title"]), safe_cell(record["student_id"]),
-                             safe_cell(record["name"]), record["checked_in_at"]])
+                             safe_cell(record["name"]), israel_time(record["checked_in_at"])])
         return Response("\ufeff" + output.getvalue(), mimetype="text/csv",
             headers={"Content-Disposition": f'attachment; filename="attendance-{code}.csv"'})
 

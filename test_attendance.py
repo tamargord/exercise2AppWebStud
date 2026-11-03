@@ -10,10 +10,15 @@ from unittest.mock import patch
 import qrcode
 from concurrent.futures import ThreadPoolExecutor
 
-from exer2WebAppStud import AttendanceRepository, create_app
+from exer2WebAppStud import AttendanceRepository, create_app, israel_time
 
 
 class AttendanceTests(unittest.TestCase):
+    def test_israel_date_time_winter_summer_and_midnight(self):
+        self.assertEqual(israel_time("2026-11-03T20:04:12+00:00"), "03/11/2026 22:04:12")
+        self.assertEqual(israel_time("2026-07-03T20:04:12+00:00"), "03/07/2026 23:04:12")
+        self.assertEqual(israel_time("2026-11-03T23:04:12+00:00"), "04/11/2026 01:04:12")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -100,7 +105,9 @@ class AttendanceTests(unittest.TestCase):
         self.assertIn("attachment", response.headers["Content-Disposition"])
         self.assertEqual(rows[1][3], "'=SUM(1,2)")
         self.assertEqual(rows[2][3], "דנה כהן")
-        self.assertIn("UTC", rows[0][4])
+        self.assertIn("Israel", rows[0][4])
+        stored = self.repo.records(self.repo.find_session(self.code)["id"])[0]["checked_in_at"]
+        self.assertEqual(rows[1][4], israel_time(stored))
 
     def test_invalid_code_and_csrf(self):
         self.assertEqual(self.client.get("/join/NOSUCH").status_code, 404)

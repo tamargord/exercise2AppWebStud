@@ -68,13 +68,14 @@ the password, sessions, and attendance.
 This is a local classroom prototype using Flask's development server and HTTP.
 Public hosting requires a production server and HTTPS configuration. Students
 self-report identity; check-in does not independently prove physical presence.
-Timestamps are stored and exported in UTC. CSV is UTF-8 with a BOM for Unicode
+Timestamps are stored in UTC. The dashboard and CSV display Israel time
+(Asia/Jerusalem), including daylight saving, as DD/MM/YYYY and 24-hour HH:MM:SS. CSV is UTF-8 with a BOM for Unicode
 names; when importing into Excel, treat student IDs as text to preserve leading
 zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the sixteen behavior tests, which use isolated temporary databases:
+Run the seventeen behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
