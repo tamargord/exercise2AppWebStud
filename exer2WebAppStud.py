@@ -31,6 +31,11 @@ class AttendanceRepository:
                     session_id INTEGER NOT NULL REFERENCES class_sessions(id),
                     student_id TEXT NOT NULL, name TEXT NOT NULL, checked_in_at TEXT NOT NULL,
                     UNIQUE(session_id, student_id));
+                CREATE TABLE IF NOT EXISTS feedback (
+                    id INTEGER PRIMARY KEY,
+                    session_id INTEGER NOT NULL REFERENCES class_sessions(id),
+                    name TEXT NOT NULL, kind TEXT NOT NULL,
+                    message TEXT NOT NULL, submitted_at TEXT NOT NULL);
             """)
 
     @contextmanager
@@ -72,6 +77,17 @@ class AttendanceRepository:
     def close(self, session_id):
         with self.connect() as db:
             db.execute("UPDATE class_sessions SET is_open = 0 WHERE id = ?", (session_id,))
+
+    def add_feedback(self, session_id, name, kind, message):
+        with self.connect() as db:
+            db.execute("""INSERT INTO feedback(session_id, name, kind, message, submitted_at)
+                VALUES (?, ?, ?, ?, ?)""", (session_id, name, kind, message,
+                datetime.now(timezone.utc).isoformat(timespec="seconds")))
+
+    def feedback(self, session_id):
+        with self.connect() as db:
+            return db.execute("SELECT * FROM feedback WHERE session_id = ? ORDER BY id DESC",
+                              (session_id,)).fetchall()
 
     def check_in(self, code, student_id, name):
         with self.connect() as db:
@@ -193,7 +209,28 @@ def create_app(test_config=None):
         if not app.config["PUBLIC_URL"] and request.host.split(":")[0] in ("localhost", "127.0.0.1"):
             base = f"http://{local_address()}:{request.environ.get('SERVER_PORT', '5000')}"
         return render_template("page.html", page="detail", lesson=lesson,
-            records=repo.records(lesson["id"]), join_url=base + url_for("join", code=code))
+            records=repo.records(lesson["id"]), feedback=repo.feedback(lesson["id"]),
+            join_url=base + url_for("join", code=code))
+
+    @app.route("/join/<code>/feedback", methods=["GET", "POST"])
+    def feedback(code):
+        lesson = lesson_or_404(code.upper())
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            kind = request.form.get("kind", "")
+            message = request.form.get("message", "").strip()
+            if len(name) > 100 or any(ord(char) < 32 for char in name):
+                flash("Use a name of up to 100 characters, or leave it blank.", "error")
+            elif kind not in ("comment", "suggestion"):
+                flash("Choose comment or suggestion.", "error")
+            elif not message or len(message) > 2000 or any(
+                    ord(char) < 32 and char not in "\n\r\t" for char in message):
+                flash("Enter a message of 1 to 2000 characters.", "error")
+            else:
+                repo.add_feedback(lesson["id"], name, kind, message)
+                flash("Your message has been saved for your lecturer.", "success")
+                return redirect(url_for("feedback", code=lesson["code"]))
+        return render_template("page.html", page="feedback", lesson=lesson)
 
     @app.post("/lecturer/session/<code>/close")
     @lecturer_only

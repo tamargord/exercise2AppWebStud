@@ -31,13 +31,22 @@ Official references used:
 
 - Physical phone access and classroom Wi-Fi connectivity have not been tested.
   Run the phone-to-laptop demo before marking that requirement complete.
-- The lecturer refreshes the dashboard manually; there is no live push update.
+- The lecturer session page now refreshes every 10 seconds; there is no live push update.
 - Student identifiers are self-entered. Duplicate prevention is per identifier
   per session and does not verify student identity or physical presence.
 - CSV import may require setting the student ID column to text to preserve
   leading zeros and long identifiers. An actual Excel import has not been tested.
 - This is a local HTTP demonstration with one lecturer role, not a publicly
   deployed service. Production hosting and large-class load testing remain open.
-- Comments, polls, transcription, video summarization, and homework review tools
+- Polls, transcription, video summarization, and homework review tools
   have not been implemented or tested. Their evaluation remains part of the full
   assignment deliverables.
+
+## Update: 3 November 2026
+
+Comments and suggestions now persist in SQLite and are visible only in the lecturer
+session view. Submission remains available after attendance closes. Ten behavior
+tests passed, including feedback validation, CSRF, privacy, persistence, session
+separation, and escaped HTML. The existing Edge attendance workflow test also passed.
+Disconnected submission is not supported; outside-class feedback requires a
+connection to the running application.

@@ -105,6 +105,34 @@ class AttendanceTests(unittest.TestCase):
         self.assertNotIn(b"<script>", response.data)
         self.assertIn(b"&lt;script&gt;", response.data)
 
+    def test_feedback_saved_after_closure_and_private(self):
+        lesson = self.repo.find_session(self.code)
+        self.repo.close(lesson["id"])
+        path = self.join + "/feedback"
+        response = self.post(path, name="", kind="suggestion", message="<script>More examples</script>")
+        self.assertIn(b"Your message has been saved", response.data)
+        self.assertNotIn(b"More examples", self.client.get(path).data)
+        self.assertEqual(self.client.get(self.detail).status_code, 302)
+        restarted = create_app(self.config).extensions["attendance"]
+        self.assertEqual(len(restarted.feedback(lesson["id"])), 1)
+        other = self.repo.create_session("Another class")
+        self.assertEqual(self.repo.feedback(self.repo.find_session(other)["id"]), [])
+        self.login()
+        response = self.client.get(self.detail)
+        self.assertIn(b"Anonymous", response.data)
+        self.assertIn(b"&lt;script&gt;More examples&lt;/script&gt;", response.data)
+        self.assertIn(b'http-equiv="refresh" content="10"', response.data)
+
+    def test_feedback_validation_and_csrf(self):
+        path = self.join + "/feedback"
+        self.assertEqual(self.client.post(path, data={"message": "Hello"}).status_code, 400)
+        for fields in [dict(kind="other", message="Hello"), dict(kind="comment", message=" "),
+                       dict(kind="comment", message="x" * 2001),
+                       dict(kind="comment", message="Hello", name="x" * 101)]:
+            self.assertIn(b'role="alert"', self.post(path, **fields).data)
+        self.assertEqual(self.repo.feedback(self.repo.find_session(self.code)["id"]), [])
+        self.assertEqual(self.client.get('/join/NOSUCH/feedback').status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,12 @@
 The first attendance prototype is implemented using Python, Flask, and SQLite.
 It includes a password-protected lecturer dashboard, mobile student check-in,
 persistent records, duplicate prevention, session closure, and CSV export.
-Comments, polls, and AI features remain planned. Actual phone connectivity in
+Comments and suggestions are saved for lecturer review during or after class.
+The lecturer session page refreshes attendance and feedback every 10 seconds.
+Student feedback is available from the session check-in page, even after attendance
+closes; names are optional and messages are visible only to the lecturer.
+Outside-class submission requires connectivity to the app; disconnected submission
+is not supported. Polls and AI features remain planned. Actual phone connectivity in
 the classroom still needs a real-device test.
 
 ## Run on Windows
@@ -28,7 +33,7 @@ computer, so the final command is enough to start it here.
    the session dashboard on the phone, or use the phone address printed in the
    terminal and enter the session code.
 5. Enter a student ID and full name, then confirm attendance.
-6. On the lecturer page, select **Refresh** to see new records, then
+6. On the lecturer page, select **Refresh** to see new records, or wait for the automatic 10-second refresh, then
    **Download CSV** to export them. Select **Close session** to stop check-ins.
 
 Keep the terminal running; press Ctrl+C to stop the server. The app listens on
@@ -60,7 +65,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the eight behavior tests, which use isolated temporary databases:
+Run the ten behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -110,7 +115,7 @@ not features assumed to be optional.
 | Feature | Planned behavior | Order |
 | --- | --- | --- |
 | Attendance | A student checks in to an active session. The system records the student and time automatically, and the lecturer views and downloads the attendance table. | First |
-| Comments and suggestions | Students submit text during or outside class; the lecturer can review saved submissions. | After attendance |
+| Comments and suggestions | Implemented: students submit text during or outside class; the lecturer reviews saved submissions. | Complete for connected prototype |
 | Quick polls | A lecturer creates a short question with answer options; students vote and the lecturer views totals. | After attendance |
 | Class video summaries | A lecturer supplies a recording or its transcript through a feasible, tested workflow and receives an AI summary. | After tool evaluation |
 | Homework reviews | Students and lecturers receive LLM feedback, with comparisons against other submitted work within the class. | After tool evaluation |
@@ -199,7 +204,7 @@ have not been introduced yet:
 
 Verify the attendance prototype using a physical smartphone on the demo network.
 Use the prototype and initial tools report to write the SoW and SRS, then refine
-the component/class design. Evaluate tools for comments, polls, and AI features
+the component/class design. Evaluate tools for polls and AI features
 before claiming those capabilities are complete. No AI service has been tested.
 
 ## Assignment reference

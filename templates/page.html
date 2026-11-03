@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if page == "detail" %}<meta http-equiv="refresh" content="10">{% endif %}
   <title>Classroom | Attendance</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -30,6 +31,9 @@
       <section class="card share"><div><h2>Invite your students</h2><p class="muted">Students open the link or enter this code on the home page.</p><div class="join-code">{{ lesson.code }}</div><a class="share-link" href="{{ join_url }}">{{ join_url }}</a><p class="muted">For a local demo, phones and this computer must use the same Wi-Fi.</p></div><div class="total"><strong>{{ records|length }}</strong><span>checked in</span></div></section>
       <div class="toolbar"><h2>Attendance</h2><div class="actions"><a class="button secondary" href="{{ url_for('detail', code=lesson.code) }}">Refresh</a><a class="button" href="{{ url_for('export', code=lesson.code) }}">Download CSV</a></div></div>
       {% if records %}<div class="table-wrap"><table><thead><tr><th>Student name</th><th>Student ID</th><th>Checked in (UTC)</th></tr></thead><tbody>{% for record in records %}<tr><td dir="auto">{{ record.name }}</td><td>{{ record.student_id }}</td><td>{{ record.checked_in_at }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<section class="empty">Waiting for your first student. Share the class link to begin.</section>{% endif %}
+      <h2 class="section-title">Comments and suggestions <span class="count">{{ feedback|length }}</span></h2>
+      <p class="muted">Attendance and messages refresh automatically every 10 seconds. Messages remain available after attendance closes.</p>
+      {% for item in feedback %}<article class="card feedback-item"><p class="muted">{{ item.kind|capitalize }} ? {{ item.name or 'Anonymous' }} ? {{ item.submitted_at }} (UTC)</p><p class="message" dir="auto">{{ item.message }}</p></article>{% else %}<section class="empty">No messages yet.</section>{% endfor %}
       {% if lesson.is_open %}<form class="close-form" method="post" action="{{ url_for('close', code=lesson.code) }}"><input type="hidden" name="csrf" value="{{ session.csrf }}"><p class="muted">Finished? Closing the session stops new check-ins.</p><button class="secondary">Close session</button></form>{% endif %}
     {% elif page == 'join' %}
       <p class="eyebrow">STUDENT CHECK-IN · {{ lesson.code }}</p><h1>{{ lesson.title }}</h1>
@@ -37,6 +41,16 @@
       {% elif result == 'duplicate' %}<section class="card success"><h2>Already checked in.</h2><p>Your student ID already has an attendance record for this class. No duplicate was added.</p></section>
       {% elif not lesson.is_open or result == 'closed' %}<section class="card"><h2>This session is closed.</h2><p>New check-ins are no longer available. Contact your lecturer if you need help.</p></section>
       {% else %}<p class="lead">You're in the right place. Add your details to record your attendance.</p><section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="student_id">Student ID</label><input id="student_id" name="student_id" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" value="{{ request.form.get('student_id', '') }}" required><label for="name">Full name</label><input id="name" name="name" autocomplete="name" maxlength="100" dir="auto" value="{{ request.form.get('name', '') }}" required><button>Confirm attendance</button></form><p class="muted small">Your lecturer can view your name, student ID, and check-in time.</p></section>{% endif %}
+      <p><a class="button secondary" href="{{ url_for('feedback', code=lesson.code) }}">Send a comment or suggestion</a></p>
+    {% elif page == 'feedback' %}
+      <a class="back" href="{{ url_for('join', code=lesson.code) }}">Back to attendance</a>
+      <p class="eyebrow">STUDENT FEEDBACK</p><h1>{{ lesson.title }}</h1>
+      <p class="lead">Share feedback during or after class. Your message is saved for your lecturer. An internet connection to this app is required.</p>
+      <section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <label for="feedback-name">Name (optional)</label><input id="feedback-name" name="name" maxlength="100" autocomplete="name" dir="auto" value="{{ request.form.get('name', '') }}">
+      <label for="kind">Message type</label><select id="kind" name="kind"><option value="comment" {{ 'selected' if request.form.get('kind') == 'comment' }}>Comment</option><option value="suggestion" {{ 'selected' if request.form.get('kind') == 'suggestion' }}>Suggestion</option></select>
+      <label for="message">Your message</label><textarea id="message" name="message" rows="6" maxlength="2000" required dir="auto">{{ request.form.get('message', '') }}</textarea><button>Send to lecturer</button>
+      <p class="muted small">Only the lecturer can view submitted messages. A blank name is shown as Anonymous.</p></form></section>
     {% elif page == 'error' %}<h1>Let's try again.</h1><section class="card"><p>{{ message }}</p><a class="button" href="{{ url_for('home') }}">Go to home page</a></section>{% endif %}
   </main>
   <footer>CLASSROOM <span>Simple tools for a better class.</span></footer>
