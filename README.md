@@ -13,6 +13,35 @@ Outside-class submission requires connectivity to the app; disconnected submissi
 is not supported. Polls and AI features remain planned. Actual phone connectivity in
 the classroom still needs a real-device test.
 
+## How the lecturer checks classroom attendance
+
+The lecturer reviews two checks together to help identify registrations that may
+have been submitted for friends or from outside the classroom:
+
+1. **One registration per browser per lecture.** After a student checks in on their
+   phone, the same browser cannot submit another student's name or identifier for
+   that lecture. Refreshing the page does not reset this restriction. Each student
+   identifier is also limited to one attendance record per lecture.
+2. **Shared location compared with the classroom.** For a location comparison,
+   students need to tap **Share my current location**, allow location access, wait
+   for **Location ready**, and then confirm attendance. The lecturer first sets the
+   classroom position and radius. The attendance table and CSV show the reported
+   position, accuracy, distance, and whether it is within or outside the reference
+   area, or too uncertain to judge.
+
+These checks help the lecturer review attendance; they do not guarantee that only
+students physically in class can register. The restriction identifies a browser,
+not a physical phone. Another browser, private browsing, or clearing cookies can
+bypass it, so the app cannot promise there is no way to register for a friend.
+Location can also be inaccurate or spoofed.
+
+**Current location policy:** sharing is optional in the app. Students who do not
+share can still check in, but the lecturer sees **Not shared** and cannot use that
+record to confirm proximity to the classroom. A location added after check-in is
+marked **Added later** and is not evidence of the student's location at check-in.
+The lecturer should review missing, uncertain, or distant locations before drawing
+conclusions about physical attendance.
+
 ## Lecturer demo login
 
 Lecturer password: `100Score`
