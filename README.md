@@ -13,6 +13,15 @@ Outside-class submission requires connectivity to the app; disconnected submissi
 is not supported. Polls and AI features remain planned. Actual phone connectivity in
 the classroom still needs a real-device test.
 
+## Lecturer demo login
+
+Lecturer password: `100Score`
+
+Open `/lecturer` and enter this password to view attendance and download CSV files.
+This password is recorded here for this private demonstration repository. Anyone
+with repository access can read it. On another computer, set `LECTURER_PASSWORD`
+to `100Score` before starting the app to use the same password.
+
 ## Run on Windows
 
 From the project folder (`exercise2AppWebStud`), run:
