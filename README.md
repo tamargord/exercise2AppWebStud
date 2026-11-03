@@ -46,9 +46,16 @@ conclusions about physical attendance.
 
 ## Lecturer demo login
 
+[Open the lecturer dashboard](https://bargains-popular-elsewhere-garbage.trycloudflare.com/lecturer)
+
 Lecturer password: `100Score`
 
-Open `/lecturer` and enter this password to view attendance and download CSV files.
+Open the lecturer dashboard above and enter this password to view attendance and
+download CSV files. This temporary link works while the computer, app, and tunnel
+are running. Restarting the tunnel may generate a new link.
+
+For local access on the computer running the app, open
+[http://127.0.0.1:5000/lecturer](http://127.0.0.1:5000/lecturer).
 This password is recorded here for this private demonstration repository. Anyone
 with repository access can read it. On another computer, set `LECTURER_PASSWORD`
 to `100Score` before starting the app to use the same password.
