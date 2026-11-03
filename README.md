@@ -113,7 +113,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the twenty-five behavior tests, which use isolated temporary databases:
+Run the twenty-nine behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v

@@ -4,12 +4,19 @@ document.querySelectorAll('[data-geolocation]').forEach((button) => {
   const field = (name) => form.elements.namedItem(name);
   const submit = form.querySelector('button:not([type]), button[type="submit"]');
   const required = Boolean(field('location_state'));
-  const ready = () => ['latitude', 'longitude', 'accuracy'].every(name => field(name).value !== '');
+  const ready = () => {
+    const values = ['latitude', 'longitude', 'accuracy'].map(name => field(name).value.trim());
+    if (values.some(value => value === '')) return false;
+    const [latitude, longitude, accuracy] = values.map(Number);
+    return [latitude, longitude, accuracy].every(Number.isFinite)
+      && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180
+      && accuracy >= 0 && accuracy <= 100000;
+  };
   if (submit && required) submit.disabled = !ready();
   const state = (value) => { if (field('location_state')) field('location_state').value = value; };
   let pending = false;
   const clear = () => ['latitude', 'longitude', 'accuracy'].forEach((name) => { field(name).value = ''; });
-  if (field('latitude').value && field('longitude').value && field('accuracy').value) {
+  if (ready()) {
     status.textContent = 'Location ready. Submit the form to save it.';
   }
   form.addEventListener('submit', (event) => {
@@ -19,12 +26,14 @@ document.querySelectorAll('[data-geolocation]').forEach((button) => {
     }
   });
   button.addEventListener('click', () => {
-    clear();
+    if (required) clear();
     state('requested');
     if (!window.isSecureContext || !navigator.geolocation) {
       state('failed');
       if (submit && required) submit.disabled = true;
-      status.textContent = 'Open the HTTPS public link in Safari or Chrome to share location. Location sharing is required to register attendance.';
+      status.textContent = required
+        ? 'Open the HTTPS public link in Safari or Chrome to share location. Location sharing is required to register attendance.'
+        : 'Location access needs HTTPS and a supported browser. Your coordinates are kept; you can enter them manually.';
       return;
     }
     pending = true;
@@ -39,11 +48,13 @@ document.querySelectorAll('[data-geolocation]').forEach((button) => {
       status.textContent = `Location ready. Reported accuracy: ${Math.round(position.coords.accuracy)} metres. Submit the form to save it.`;
       pending = false;
       button.disabled = false;
-      if (submit) submit.disabled = false;
+      if (submit) submit.disabled = required && !ready();
     }, (error) => {
-      clear();
+      if (required) clear();
       state('failed');
-      status.textContent = error.code === 1
+      status.textContent = !required
+        ? 'Could not get your current location. Your entered coordinates are kept; you can edit and save them manually.'
+        : error.code === 1
         ? 'Permission denied. Enable location for this website, then try again. Attendance cannot be registered without location.'
         : 'Could not obtain a position. Turn on phone location services and try again. Attendance cannot be registered without location.';
       pending = false;

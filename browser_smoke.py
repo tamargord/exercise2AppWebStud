@@ -24,7 +24,9 @@ def main():
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(channel="msedge", headless=True)
+                javascript_errors = []
                 lecturer = browser.new_page(viewport={"width": 1440, "height": 1000})
+                lecturer.on("pageerror", lambda error: javascript_errors.append(str(error)))
                 lecturer.goto(base + "/lecturer")
                 lecturer.get_by_label("Lecturer password").fill("browser-test-password")
                 lecturer.get_by_role("button", name="Open dashboard").click()
@@ -36,7 +38,14 @@ def main():
                 lecturer.get_by_label("Campus longitude").fill("34.0")
                 lecturer.get_by_label("Reference accuracy").fill("5")
                 lecturer.get_by_role("button", name="Save campus location").click()
+                lecturer.get_by_role("link", name="Set campus location").click()
+                lecturer.evaluate("() => { navigator.geolocation.getCurrentPosition = (ok, fail) => fail({code: 1}); }")
+                lecturer.get_by_role("button", name="Use my current location").click()
+                expect(lecturer.get_by_label("Campus latitude")).to_have_value("32.0", timeout=1500)
+                expect(lecturer.get_by_label("Campus longitude")).to_have_value("34.0", timeout=1500)
+                lecturer.get_by_role("button", name="Save campus location").click()
                 denied = browser.new_page()
+                denied.on("pageerror", lambda error: javascript_errors.append(str(error)))
                 denied.add_init_script("navigator.geolocation.getCurrentPosition = (ok, fail) => fail({code: 1});")
                 denied.goto(base + "/join/" + code)
                 expect(denied.get_by_role("button", name="Confirm attendance")).to_be_disabled()
@@ -47,6 +56,7 @@ def main():
                 denied.close()
                 student = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                     geolocation={"latitude": 32.0, "longitude": 34.0, "accuracy": 15}, permissions=["geolocation"])
+                student.on("pageerror", lambda error: javascript_errors.append(str(error)))
                 student.add_init_script("""(() => {
                     const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
                     navigator.geolocation.getCurrentPosition = (success, failure, options) =>
@@ -97,6 +107,7 @@ def main():
                 expect(lecturer.get_by_role("heading", name="Ready for class.")).to_be_visible()
                 expect(lecturer.get_by_text("Updated class", exact=True)).to_have_count(0)
                 assert student.goto(base + "/join/" + code).status == 404
+                assert not javascript_errors, javascript_errors
                 browser.close()
             print("Browser workflow passed: lecturer login, create, mobile join, duplicate, table, CSV, closure.")
             print(f"Screenshots: {screenshots}")

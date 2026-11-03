@@ -153,9 +153,10 @@ class AttendanceRepository:
 
     def add_feedback(self, session_id, name, kind, message):
         with self.connect() as db:
-            db.execute("""INSERT INTO feedback(session_id, name, kind, message, submitted_at)
-                VALUES (?, ?, ?, ?, ?)""", (session_id, name, kind, message,
-                datetime.now(timezone.utc).isoformat(timespec="seconds")))
+            cursor = db.execute("""INSERT INTO feedback(session_id, name, kind, message, submitted_at)
+                SELECT ?, ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM class_sessions WHERE id=?)""",
+                (session_id, name, kind, message, datetime.now(timezone.utc).isoformat(timespec="seconds"), session_id))
+            return cursor.rowcount == 1
 
     def feedback(self, session_id):
         with self.connect() as db:
@@ -318,8 +319,8 @@ def create_app(test_config=None):
     def dashboard():
         if request.method == "POST":
             title = request.form.get("title", "").strip()
-            if not title or len(title) > 120:
-                flash("Enter a class name of 1 to 120 characters.", "error")
+            if not title or len(title) > 120 or any(ord(char) < 32 for char in title):
+                flash("Enter a class name of 1 to 120 characters without control characters.", "error")
             else:
                 return redirect(url_for("detail", code=repo.create_session(title)))
         return render_template("page.html", page="dashboard", lessons=repo.sessions())
@@ -371,7 +372,7 @@ def create_app(test_config=None):
                 if location is None or not math.isfinite(radius) or not 10 <= radius <= 5000:
                     raise ValueError("Set the campus location and a radius from 10 to 5000 metres.")
                 repo.set_location(lesson["id"], location, radius)
-                flash("Campus location saved. Distance checks use this reference and reported accuracy.", "success")
+                flash("Campus location saved. Distance checks use this reference point and campus radius.", "success")
                 return redirect(url_for("detail", code=code))
             except ValueError as error:
                 flash(str(error), "error")
@@ -409,7 +410,8 @@ def create_app(test_config=None):
                     ord(char) < 32 and char not in "\n\r\t" for char in message):
                 flash("Enter a message of 1 to 2000 characters.", "error")
             else:
-                repo.add_feedback(lesson["id"], name, kind, message)
+                if not repo.add_feedback(lesson["id"], name, kind, message):
+                    abort(404)
                 flash("Your message has been saved for your lecturer.", "success")
                 return redirect(url_for("feedback", code=lesson["code"]))
         return render_template("page.html", page="feedback", lesson=lesson)
@@ -428,7 +430,7 @@ def create_app(test_config=None):
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in date and time (Israel - Asia/Jerusalem)",
-                         "Latitude", "Longitude", "Accuracy (m)", "Distance from classroom (m)",
+                         "Latitude", "Longitude", "Accuracy (m)", "Distance from campus reference (m)",
                          "Location added later (Israel time)", "Location check"])
         def safe_cell(value):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
@@ -447,6 +449,11 @@ def create_app(test_config=None):
         code = code.upper()
         lesson = lesson_or_404(code)
         result = None
+        if not lesson["is_open"]:
+            return render_template("page.html", page="join", lesson=lesson, result="closed")
+        if repo.browser_registered(lesson["id"], g.browser_token):
+            return render_template("page.html", page="join", lesson=lesson, result="browser_used",
+                can_add_location=repo.browser_missing_location(lesson["id"], g.browser_token))
         if request.method == "POST":
             try:
                 location = read_location(request.form)
@@ -454,7 +461,7 @@ def create_app(test_config=None):
                     raise ValueError("Location sharing is required. Allow location access and wait for Location ready before confirming attendance.")
             except ValueError as error:
                 flash(str(error), "error")
-                return render_template("page.html", page="join", lesson=lesson, result=None)
+                return render_template("page.html", page="join", lesson=lesson, result=None, reset_location=True)
             student_id = request.form.get("student_id", "").strip()
             name = request.form.get("name", "").strip()
             if not re.fullmatch(r"[\w.-]{1,40}", student_id):
@@ -464,8 +471,6 @@ def create_app(test_config=None):
             else:
                 result = repo.check_in(code, student_id, name, g.browser_token, location)
                 lesson = lesson_or_404(code)
-        elif lesson["is_open"] and repo.browser_registered(lesson["id"], g.browser_token):
-            result = "browser_used"
         return render_template("page.html", page="join", lesson=lesson, result=result,
             can_add_location=lesson["is_open"] and repo.browser_missing_location(lesson["id"], g.browser_token))
 

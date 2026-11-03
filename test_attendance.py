@@ -14,6 +14,36 @@ from exer2WebAppStud import AttendanceRepository, create_app, israel_time, locat
 
 
 class AttendanceTests(unittest.TestCase):
+    def test_creating_class_rejects_control_characters(self):
+        self.login()
+        before = len(self.repo.sessions())
+        for title in ("Class\x00name", "Class\nname"):
+            self.post("/lecturer", title=title)
+        self.assertEqual(len(self.repo.sessions()), before)
+
+    def test_invalid_gps_is_cleared_from_retry_form(self):
+        response = self.post(self.join, student_id="123", name="Dana",
+                             latitude="nan", longitude="34", accuracy="10")
+        self.assertIn(b"Location is invalid", response.data)
+        self.assertNotIn(b'name="latitude" value="nan"', response.data)
+        self.assertIn(b'name="name" autocomplete="name"', response.data)
+
+    def test_stale_feedback_form_after_class_deletion(self):
+        original = self.repo.add_feedback
+        lesson_id = self.repo.find_session(self.code)["id"]
+        def delete_then_submit(*args):
+            self.repo.delete_session(lesson_id)
+            return original(*args)
+        with patch.object(self.repo, "add_feedback", side_effect=delete_then_submit):
+            response = self.post(self.join + "/feedback", kind="comment", message="Hello")
+        self.assertEqual(response.status_code, 404)
+
+    def test_registered_browser_cannot_get_new_form_by_posting_missing_gps(self):
+        self.post(self.join, student_id="123", name="Dana")
+        response = self.post(self.join, with_location=False, student_id="456", name="Friend")
+        self.assertIn(b"Already checked in.", response.data)
+        self.assertNotIn(b'id="student_id"', response.data)
+
     def test_edit_class_permissions_validation_and_preserved_records(self):
         path = self.detail + "/edit"
         self.assertEqual(self.client.get(path).status_code, 302)

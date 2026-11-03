@@ -95,3 +95,18 @@ Visual redesign: 25 behavior tests passed. Edge verified the full attendance,
 location, CSV, edit and deletion flow and checked student/lecturer dashboard
 widths of 320px and 390px. Desktop dashboard, class detail and mobile form
 screenshots were rendered and inspected.
+
+## Bug review: 3 November 2026
+
+Reproduced and fixed inconsistent class-name validation, invalid GPS remaining in
+retry forms, an existing browser check-in incorrectly showing another registration
+form on malformed requests, and feedback failing if the lecturer deletes the class
+during submission. The latter now returns a normal not-found page. Location
+permission failure now preserves the lecturer's entered campus coordinates. GPS
+readiness checks validate finite values and valid coordinate ranges. The join
+code also has an explicit label.
+
+All 29 behavior tests passed. Edge verified login, class creation, mandatory GPS,
+denied/delayed location, preservation of campus coordinates on failure, attendance,
+CSV, closure, editing, deletion and 320px/390px layouts. No JavaScript page errors
+occurred in that workflow. Checks used temporary records and simulated location.
