@@ -5,6 +5,7 @@ import hmac
 import io
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import socket
@@ -219,7 +220,10 @@ def create_app(test_config=None):
     @app.get("/lecturer/session/<code>/qr.png")
     @lecturer_only
     def session_qr(code):
-        lesson_or_404(code)
+        lesson = lesson_or_404(code)
+        if not lesson["is_open"]:
+            return render_template("page.html", page="error",
+                message="This lecture has ended. Its attendance QR code is no longer active."), 410
         output = io.BytesIO()
         qrcode.make(student_url(code)).save(output, format="PNG")
         return Response(output.getvalue(), mimetype="image/png", headers={"Cache-Control": "no-store"})
@@ -261,7 +265,7 @@ def create_app(test_config=None):
         def safe_cell(value):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for record in repo.records(lesson["id"]):
-            writer.writerow([lesson["id"], safe_cell(lesson["title"]), record["student_id"],
+            writer.writerow([lesson["id"], safe_cell(lesson["title"]), safe_cell(record["student_id"]),
                              safe_cell(record["name"]), record["checked_in_at"]])
         return Response("\ufeff" + output.getvalue(), mimetype="text/csv",
             headers={"Content-Disposition": f'attachment; filename="attendance-{code}.csv"'})
@@ -274,8 +278,8 @@ def create_app(test_config=None):
         if request.method == "POST":
             student_id = request.form.get("student_id", "").strip()
             name = request.form.get("name", "").strip()
-            if not (student_id.isascii() and student_id.isdecimal() and 1 <= len(student_id) <= 20):
-                flash("Enter a student ID containing 1 to 20 digits.", "error")
+            if not re.fullmatch(r"[\w.-]{1,40}", student_id):
+                flash("Enter a student ID or identifier of 1 to 40 letters, digits, dots, hyphens, or underscores.", "error")
             elif not name or len(name) > 100 or any(ord(char) < 32 for char in name):
                 flash("Enter your full name (up to 100 characters).", "error")
             else:

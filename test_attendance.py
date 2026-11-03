@@ -5,6 +5,8 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import qrcode
 from concurrent.futures import ThreadPoolExecutor
 
 from exer2WebAppStud import AttendanceRepository, create_app
@@ -45,8 +47,8 @@ class AttendanceTests(unittest.TestCase):
         self.assertTrue(records[0]["checked_in_at"].endswith("+00:00"))
 
     def test_validation(self):
-        for student_id, name in [("", "Dana"), ("abc", "Dana"), ("123", " "),
-                                 ("1" * 21, "Dana"), ("123", "a" * 101)]:
+        for student_id, name in [("", "Dana"), ("has space", "Dana"), ("123", " "),
+                                 ("1" * 41, "Dana"), ("123", "a" * 101)]:
             response = self.post(self.join, student_id=student_id, name=name)
             self.assertIn(b'role="alert"', response.data)
         self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
@@ -132,6 +134,41 @@ class AttendanceTests(unittest.TestCase):
             self.assertIn(b'role="alert"', self.post(path, **fields).data)
         self.assertEqual(self.repo.feedback(self.repo.find_session(self.code)["id"]), [])
         self.assertEqual(self.client.get('/join/NOSUCH/feedback').status_code, 404)
+
+    def test_lecture_qr_and_saved_link_expire_on_closure(self):
+        qr_path = self.detail + "/qr.png"
+        self.assertEqual(self.client.get(qr_path).status_code, 302)
+        self.login()
+        self.app.config["PUBLIC_URL"] = "https://class.example"
+        with patch("exer2WebAppStud.qrcode.make", wraps=qrcode.make) as make_qr:
+            response = self.client.get(qr_path)
+            make_qr.assert_called_once_with("https://class.example" + self.join)
+        self.assertEqual(response.mimetype, "image/png")
+        self.assertTrue(response.data.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertIn(b'class="session-qr"', self.client.get(self.detail).data)
+        self.post(self.detail + "/close")
+        self.assertEqual(self.client.get(qr_path).status_code, 410)
+        self.assertNotIn(b'class="session-qr"', self.client.get(self.detail).data)
+        self.post("/lecturer/logout")
+        response = self.post(self.join, student_id="student-42", name="Dana")
+        self.assertIn(b"This session is closed", response.data)
+        self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
+
+    def test_chosen_identifier_duplicate_per_lecture_and_csv(self):
+        for identifier in ["student-42", "-42"]:
+            self.assertIn(b"You're checked in.", self.post(self.join,
+                student_id=identifier, name="Dana").data)
+        self.assertIn(b"Already checked in.", self.post(self.join,
+            student_id="student-42", name="Different name").data)
+        another = self.repo.create_session("Next lecture")
+        self.assertIn(b"You're checked in.", self.post(f"/join/{another}",
+            student_id="student-42", name="Dana").data)
+        self.login()
+        rows = list(csv.reader(io.StringIO(self.client.get(self.detail + "/export").data.decode("utf-8-sig"))))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[1][2], "student-42")
+        self.assertEqual(rows[2][2], "'-42")
 
 
 if __name__ == "__main__":

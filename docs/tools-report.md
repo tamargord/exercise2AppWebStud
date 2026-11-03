@@ -50,3 +50,8 @@ tests passed, including feedback validation, CSRF, privacy, persistence, session
 separation, and escaped HTML. The existing Edge attendance workflow test also passed.
 Disconnected submission is not supported; outside-class feedback requires a
 connection to the running application.
+
+Attendance QR update: twelve behavior tests and the Edge workflow passed. Checks
+cover QR generation with the public session link, lecturer-only QR access, QR
+removal on closure, rejection through saved links, chosen identifiers, duplicate
+prevention per lecture, and spreadsheet formula escaping for identifiers.

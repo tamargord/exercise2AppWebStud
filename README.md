@@ -65,7 +65,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the ten behavior tests, which use isolated temporary databases:
+Run the twelve behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -138,17 +138,21 @@ The tools report will distinguish working capabilities from planned capabilities
 ### Proposed workflow
 
 1. The lecturer opens the dashboard and starts a class session.
-2. The application creates a session link and a join code. A QR code is a possible
-   convenience for opening the same link.
-3. Students open the link on their phones and enter their student identifier and
-   name. The first demo uses self-entered identity.
+2. The application creates a session link, join code, and QR code on the lecturer
+   session page. Scanning opens the attendance form directly, without installation
+   or entering a class code. Each lecture has a separate QR code.
+3. Students scan the QR code on their phones and enter their name and student ID
+   or chosen identifier. No student list is needed in advance. Identifiers contain
+   1?40 letters, digits, dots, hyphens, or underscores and are case-sensitive.
 4. Students confirm attendance. The system stores the session, student identifier,
    name, and check-in timestamp automatically.
 5. A second check-in with the same student identifier in the same session does not
    create another attendance record.
 6. The lecturer refreshes the attendance table and downloads a CSV file that can be
    opened in spreadsheet software.
-7. The lecturer closes the session; further check-ins are rejected.
+7. The lecturer selects **Close session** at the end of the lecture. Its QR code
+   is removed and further check-ins through any saved QR or link are rejected.
+   The attendance window is controlled manually; there is no scheduled expiry.
 
 This is a proposed interpretation of automatic attendance: students initiate a
 check-in and the system handles recording and spreadsheet preparation. It does
