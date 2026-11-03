@@ -90,3 +90,8 @@ Within campus radius or Outside campus radius. Accuracy is still displayed.
 This supersedes the previous three-way classroom classification. The behavior
 and browser checks passed, including acceptance inside the campus radius even
 when reported accuracy is poor.
+
+Visual redesign: 25 behavior tests passed. Edge verified the full attendance,
+location, CSV, edit and deletion flow and checked student/lecturer dashboard
+widths of 320px and 390px. Desktop dashboard, class detail and mobile form
+screenshots were rendered and inspected.

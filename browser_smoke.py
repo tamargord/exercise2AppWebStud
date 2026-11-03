@@ -72,6 +72,14 @@ def main():
                 expect(lecturer.get_by_role("cell", name="Dana Cohen")).to_be_visible()
                 expect(lecturer.get_by_role("cell", name="Within campus radius")).to_be_visible()
                 lecturer.screenshot(path=str(screenshots / "lecturer-dashboard.png"), full_page=True)
+                lecturer.goto(base + "/lecturer")
+                lecturer.screenshot(path=str(screenshots / "class-overview.png"), full_page=True)
+                for width in [320, 390]:
+                    lecturer.set_viewport_size({"width": width, "height": 844})
+                    assert lecturer.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Lecturer dashboard overflows"
+                lecturer.screenshot(path=str(screenshots / "lecturer-mobile.png"), full_page=True)
+                lecturer.set_viewport_size({"width": 1440, "height": 1000})
+                lecturer.goto(base + "/lecturer/session/" + code)
                 with lecturer.expect_download() as download:
                     lecturer.get_by_role("link", name="Download CSV").click()
                 assert download.value.suggested_filename == f"attendance-{code}.csv"

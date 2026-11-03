@@ -330,3 +330,10 @@ Sign in as lecturer, select a class from **Your sessions**, then choose:
 
 Both actions are restricted to lecturers and protected by CSRF tokens. Open and
 closed classes can be renamed or deleted.
+
+## Interface design
+
+The app uses a soft teal dashboard with a lecturer sidebar, rounded cards, a
+class overview with real session/check-in totals, and matching mobile student
+forms. Navigation adapts to phones; attendance tables scroll within their panel.
+All attendance, location, export, and class-management features remain available.
