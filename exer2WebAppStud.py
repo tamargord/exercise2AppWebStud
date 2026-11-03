@@ -9,6 +9,7 @@ from pathlib import Path
 import secrets
 import socket
 import sqlite3
+import qrcode
 from datetime import datetime, timezone
 from functools import wraps
 from contextlib import contextmanager
@@ -205,12 +206,23 @@ def create_app(test_config=None):
     @lecturer_only
     def detail(code):
         lesson = lesson_or_404(code)
+        return render_template("page.html", page="detail", lesson=lesson,
+            records=repo.records(lesson["id"]), feedback=repo.feedback(lesson["id"]),
+            join_url=student_url(code))
+
+    def student_url(code):
         base = app.config["PUBLIC_URL"] or request.host_url.rstrip("/")
         if not app.config["PUBLIC_URL"] and request.host.split(":")[0] in ("localhost", "127.0.0.1"):
             base = f"http://{local_address()}:{request.environ.get('SERVER_PORT', '5000')}"
-        return render_template("page.html", page="detail", lesson=lesson,
-            records=repo.records(lesson["id"]), feedback=repo.feedback(lesson["id"]),
-            join_url=base + url_for("join", code=code))
+        return base + url_for("join", code=code)
+
+    @app.get("/lecturer/session/<code>/qr.png")
+    @lecturer_only
+    def session_qr(code):
+        lesson_or_404(code)
+        output = io.BytesIO()
+        qrcode.make(student_url(code)).save(output, format="PNG")
+        return Response(output.getvalue(), mimetype="image/png", headers={"Cache-Control": "no-store"})
 
     @app.route("/join/<code>/feedback", methods=["GET", "POST"])
     def feedback(code):
