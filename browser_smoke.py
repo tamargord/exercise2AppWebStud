@@ -36,6 +36,15 @@ def main():
                 lecturer.get_by_label("Classroom longitude").fill("34.0")
                 lecturer.get_by_label("Reference accuracy").fill("5")
                 lecturer.get_by_role("button", name="Save classroom location").click()
+                denied = browser.new_page()
+                denied.add_init_script("navigator.geolocation.getCurrentPosition = (ok, fail) => fail({code: 1});")
+                denied.goto(base + "/join/" + code)
+                expect(denied.get_by_role("button", name="Confirm attendance")).to_be_disabled()
+                denied.get_by_role("button", name="Share my current location").click()
+                expect(denied.get_by_role("status")).to_contain_text("Permission denied")
+                expect(denied.get_by_role("button", name="Confirm attendance")).to_be_disabled()
+                expect(denied.get_by_role("button", name="Continue without location")).to_have_count(0)
+                denied.close()
                 student = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                     geolocation={"latitude": 32.0, "longitude": 34.0, "accuracy": 15}, permissions=["geolocation"])
                 student.add_init_script("""(() => {
@@ -51,6 +60,7 @@ def main():
                 student.screenshot(path=str(screenshots / "student-check-in.png"), full_page=True)
                 student.get_by_label("Student ID or chosen identifier").fill("001234567")
                 student.get_by_label("Full name").fill("Dana Cohen")
+                expect(student.get_by_role("button", name="Confirm attendance")).to_be_disabled()
                 student.get_by_role("button", name="Share my current location").click()
                 expect(student.get_by_role("button", name="Confirm attendance")).to_be_disabled()
                 expect(student.get_by_role("status")).to_contain_text("Location ready")

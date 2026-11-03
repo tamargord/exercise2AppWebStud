@@ -58,19 +58,23 @@ class AttendanceTests(unittest.TestCase):
                 latitude=values[0], longitude=values[1], accuracy=values[2])
             self.assertIn(b"Location is invalid", response.data)
         self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
-        self.post(self.join, student_id="123", name="Dana")
-        self.assertIsNone(self.repo.records(self.repo.find_session(self.code)["id"])[0]["latitude"])
+        response = self.post(self.join, with_location=False, student_id="123", name="Dana")
+        self.assertIn(b"Location sharing is required", response.data)
+        self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
 
     def test_location_request_cannot_silently_save_without_coordinates(self):
-        for state in ("requested", "failed", "ready"):
-            response = self.post(self.join, student_id="123", name="Dana", location_state=state)
-            self.assertIn(b"Your location has not arrived", response.data)
+        for state in ("", "requested", "failed", "ready", "skip"):
+            response = self.post(self.join, with_location=False, student_id="123", name="Dana", location_state=state)
+            self.assertIn(b"Location sharing is required", response.data)
         self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
-        self.post(self.join, student_id="123", name="Dana", location_state="skip")
+        self.post(self.join, student_id="123", name="Dana", location_state="ready")
         self.assertEqual(len(self.repo.records(self.repo.find_session(self.code)["id"])), 1)
 
     def test_add_missing_location_only_for_own_browser_once(self):
         self.post(self.join, student_id="123", name="Dana")
+        # Historical check-ins made before location became mandatory remain editable.
+        with self.repo.connect() as db:
+            db.execute('UPDATE attendance SET latitude=NULL, longitude=NULL, accuracy=NULL')
         self.assertIn(b"Add location to your attendance", self.client.get(self.join).data)
         response = self.post(self.join + "/location", latitude="32", longitude="34", accuracy="20")
         self.assertIn(b"Location saved to your attendance", response.data)
@@ -101,7 +105,10 @@ class AttendanceTests(unittest.TestCase):
         self.join = f"/join/{self.code}"
         self.detail = f"/lecturer/session/{self.code}"
 
-    def post(self, path, **fields):
+    def post(self, path, with_location=True, **fields):
+        # Normal student submissions include simulated GPS; negative tests opt out.
+        if with_location and path.startswith('/join/') and path.count('/') == 2 and 'latitude' not in fields:
+            fields.update(latitude='32', longitude='34', accuracy='10')
         self.client.get("/")
         with self.client.session_transaction() as cookie:
             fields["csrf"] = cookie["csrf"]

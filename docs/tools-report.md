@@ -72,3 +72,9 @@ after sharing is attempted, retaining coordinates on validation errors, and addi
 a missing location only to the same browser record once. The Edge test delayed
 the geolocation callback and verified attendance submission stays disabled until
 coordinates arrive. Previously collected location is never overwritten.
+
+Current policy update: location is now mandatory for all new attendance submissions.
+The 23 behavior tests pass with valid simulated GPS for successful check-ins and
+explicit rejection tests for missing, invalid and skipped location. Edge verifies
+that denial keeps submission disabled, no skip control exists, and valid GPS
+enables attendance. Historical no-location behavior described above is superseded.

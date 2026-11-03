@@ -40,7 +40,7 @@ def read_location(form):
             raise ValueError
         return lat, lon, accuracy
     except (ValueError, TypeError):
-        raise ValueError("Location is invalid. Share your location again, or submit without location.")
+        raise ValueError("Location is invalid. Share your location again before submitting.")
 
 
 def location_check(lesson, record):
@@ -417,8 +417,8 @@ def create_app(test_config=None):
         if request.method == "POST":
             try:
                 location = read_location(request.form)
-                if request.form.get("location_state") in ("requested", "failed", "ready") and location is None:
-                    raise ValueError("Your location has not arrived. Share it again, or explicitly choose Continue without location.")
+                if location is None:
+                    raise ValueError("Location sharing is required. Allow location access and wait for Location ready before confirming attendance.")
             except ValueError as error:
                 flash(str(error), "error")
                 return render_template("page.html", page="join", lesson=lesson, result=None)

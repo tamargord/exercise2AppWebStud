@@ -3,6 +3,9 @@ document.querySelectorAll('[data-geolocation]').forEach((button) => {
   const status = form.querySelector('[role="status"]');
   const field = (name) => form.elements.namedItem(name);
   const submit = form.querySelector('button:not([type]), button[type="submit"]');
+  const required = Boolean(field('location_state'));
+  const ready = () => ['latitude', 'longitude', 'accuracy'].every(name => field(name).value !== '');
+  if (submit && required) submit.disabled = !ready();
   const state = (value) => { if (field('location_state')) field('location_state').value = value; };
   let pending = false;
   const clear = () => ['latitude', 'longitude', 'accuracy'].forEach((name) => { field(name).value = ''; });
@@ -10,24 +13,18 @@ document.querySelectorAll('[data-geolocation]').forEach((button) => {
     status.textContent = 'Location ready. Submit the form to save it.';
   }
   form.addEventListener('submit', (event) => {
-    const choice = field('location_state')?.value;
-    if (pending || ((choice === 'requested' || choice === 'failed' || choice === 'ready') && !field('latitude').value)) {
+    if (pending || (required && !ready())) {
       event.preventDefault();
-      status.textContent = pending ? 'Still finding your location. Please wait.' : 'Location was not obtained. Try sharing again or choose Continue without location.';
+      status.textContent = pending ? 'Still finding your location. Please wait.' : 'Location is required. Allow location access and try sharing again.';
     }
-  });
-  form.querySelector('[data-skip-location]')?.addEventListener('click', () => {
-    if (pending) return;
-    clear();
-    state('skip');
-    status.textContent = 'You chose not to share location. The lecturer will see Not shared.';
   });
   button.addEventListener('click', () => {
     clear();
     state('requested');
     if (!window.isSecureContext || !navigator.geolocation) {
       state('failed');
-      status.textContent = 'Open the HTTPS public link in Safari or Chrome to share location. Otherwise choose Continue without location.';
+      if (submit && required) submit.disabled = true;
+      status.textContent = 'Open the HTTPS public link in Safari or Chrome to share location. Location sharing is required to register attendance.';
       return;
     }
     pending = true;
@@ -47,11 +44,11 @@ document.querySelectorAll('[data-geolocation]').forEach((button) => {
       clear();
       state('failed');
       status.textContent = error.code === 1
-        ? 'Permission denied. Enable location for this website, then try again, or choose Continue without location.'
-        : 'Could not obtain a position. Turn on phone location services and try again, or choose Continue without location.';
+        ? 'Permission denied. Enable location for this website, then try again. Attendance cannot be registered without location.'
+        : 'Could not obtain a position. Turn on phone location services and try again. Attendance cannot be registered without location.';
       pending = false;
       button.disabled = false;
-      if (submit) submit.disabled = false;
+      if (submit) submit.disabled = required;
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
 });

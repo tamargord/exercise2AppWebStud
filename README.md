@@ -35,9 +35,11 @@ not a physical phone. Another browser, private browsing, or clearing cookies can
 bypass it, so the app cannot promise there is no way to register for a friend.
 Location can also be inaccurate or spoofed.
 
-**Current location policy:** sharing is optional in the app. Students who do not
-share can still check in, but the lecturer sees **Not shared** and cannot use that
-record to confirm proximity to the classroom. A location added after check-in is
+**Current location policy:** sharing is required for every new attendance
+registration. Students must allow location access and wait for **Location ready**.
+If permission is denied, GPS fails, or coordinates are missing, the app does not
+register attendance. The server enforces this even if the browser form is bypassed.
+Older records made before this requirement may still show **Not shared**. A location added after check-in is
 marked **Added later** and is not evidence of the student's location at check-in.
 The lecturer should review missing, uncertain, or distant locations before drawing
 conclusions about physical attendance.
@@ -279,9 +281,10 @@ Students who enter incorrect details should contact their lecturer.
    Set the radius (default 100 metres) and save. Browser location on a phone often
    gives better results than on a laptop. Use the public HTTPS link.
 2. Students choose **Share my current location**, approve their browser's location
-   prompt, then confirm attendance. Location sharing is optional; no permission
-   produces **Not shared**. Location is saved with the check-in, not continuously
-   tracked. Previously saved attendance has no location.
+   prompt, wait for **Location ready**, then confirm attendance. Location sharing
+   is mandatory: without coordinates, attendance cannot be registered. Location
+   is saved with the check-in, not continuously tracked. Historical records may
+   have no location.
 3. The lecturer sees coordinates, reported accuracy, distance, and a comparison;
    the CSV contains the same fields. Student pages do not display other locations.
 
@@ -296,7 +299,8 @@ not proof of identity or physical absence. Do not automatically penalize student
 based on these labels. No classroom coordinates are assumed or filled in for you.
 
 Location sharing waits for the position before enabling submission. If a location
-request fails, students must retry or explicitly continue without location. Valid
+request fails, students must enable location access and retry; they cannot register
+attendance without coordinates. Valid
 coordinates survive server-side form validation errors. A browser with an existing
 check-in lacking location can use **Add location to your attendance** while the
 lecture is open. This can only fill its own missing location once. The lecturer
