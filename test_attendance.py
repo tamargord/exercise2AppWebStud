@@ -61,6 +61,34 @@ class AttendanceTests(unittest.TestCase):
         self.post(self.join, student_id="123", name="Dana")
         self.assertIsNone(self.repo.records(self.repo.find_session(self.code)["id"])[0]["latitude"])
 
+    def test_location_request_cannot_silently_save_without_coordinates(self):
+        for state in ("requested", "failed", "ready"):
+            response = self.post(self.join, student_id="123", name="Dana", location_state=state)
+            self.assertIn(b"Your location has not arrived", response.data)
+        self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
+        self.post(self.join, student_id="123", name="Dana", location_state="skip")
+        self.assertEqual(len(self.repo.records(self.repo.find_session(self.code)["id"])), 1)
+
+    def test_add_missing_location_only_for_own_browser_once(self):
+        self.post(self.join, student_id="123", name="Dana")
+        self.assertIn(b"Add location to your attendance", self.client.get(self.join).data)
+        response = self.post(self.join + "/location", latitude="32", longitude="34", accuracy="20")
+        self.assertIn(b"Location saved to your attendance", response.data)
+        row = self.repo.records(self.repo.find_session(self.code)["id"])[0]
+        self.assertEqual(row["latitude"], 32)
+        self.assertIsNotNone(row["location_added_at"])
+        self.post(self.join + "/location", latitude="33", longitude="35", accuracy="20")
+        self.assertEqual(self.repo.records(row["session_id"])[0]["latitude"], 32)
+        self.client = self.app.test_client()
+        self.post(self.join + "/location", latitude="34", longitude="36", accuracy="20")
+        self.assertEqual(self.repo.records(row["session_id"])[0]["latitude"], 32)
+
+    def test_location_preserved_after_name_validation_error(self):
+        response = self.post(self.join, student_id="123", name="", location_state="ready",
+                             latitude="32", longitude="34", accuracy="20")
+        self.assertIn(b'name="latitude" value="32"', response.data)
+        self.assertIn(b'name="location_state" value="ready"', response.data)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

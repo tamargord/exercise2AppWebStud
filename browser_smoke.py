@@ -38,6 +38,11 @@ def main():
                 lecturer.get_by_role("button", name="Save classroom location").click()
                 student = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                     geolocation={"latitude": 32.0, "longitude": 34.0, "accuracy": 15}, permissions=["geolocation"])
+                student.add_init_script("""(() => {
+                    const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+                    navigator.geolocation.getCurrentPosition = (success, failure, options) =>
+                        original(position => setTimeout(() => success(position), 750), failure, options);
+                })();""")
                 student.goto(base)
                 expect(student.get_by_label("Full name")).to_be_visible()
                 for width in [320, 390]:
@@ -47,6 +52,7 @@ def main():
                 student.get_by_label("Student ID or chosen identifier").fill("001234567")
                 student.get_by_label("Full name").fill("Dana Cohen")
                 student.get_by_role("button", name="Share my current location").click()
+                expect(student.get_by_role("button", name="Confirm attendance")).to_be_disabled()
                 expect(student.get_by_role("status")).to_contain_text("Location ready")
                 student.get_by_role("button", name="Confirm attendance").click()
                 expect(student.get_by_role("heading", name="You're checked in.")).to_be_visible()

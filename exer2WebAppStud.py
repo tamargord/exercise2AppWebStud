@@ -93,7 +93,7 @@ class AttendanceRepository:
                 db.execute("ALTER TABLE attendance ADD COLUMN browser_token TEXT")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS attendance_browser ON attendance(session_id, browser_token)")
             for table, additions in {
-                "attendance": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL"},
+                "attendance": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "location_added_at": "TEXT"},
                 "class_sessions": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "radius_m": "REAL"},
             }.items():
                 columns = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
@@ -161,6 +161,20 @@ class AttendanceRepository:
         with self.connect() as db:
             return db.execute("SELECT 1 FROM attendance WHERE session_id = ? AND browser_token = ?",
                               (session_id, browser_token)).fetchone() is not None
+
+    def browser_missing_location(self, session_id, browser_token):
+        with self.connect() as db:
+            return db.execute("SELECT 1 FROM attendance WHERE session_id=? AND browser_token=? AND latitude IS NULL",
+                              (session_id, browser_token)).fetchone() is not None
+
+    def attach_location(self, session_id, browser_token, location):
+        with self.connect() as db:
+            cursor = db.execute("""UPDATE attendance SET latitude=?, longitude=?, accuracy=?, location_added_at=?
+                WHERE session_id=? AND browser_token=? AND latitude IS NULL
+                AND EXISTS(SELECT 1 FROM class_sessions WHERE id=? AND is_open=1)""",
+                (*location, datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                 session_id, browser_token, session_id))
+            return cursor.rowcount == 1
 
     def check_in(self, code, student_id, name, browser_token=None, location=None):
         with self.connect() as db:
@@ -381,14 +395,17 @@ def create_app(test_config=None):
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in date and time (Israel - Asia/Jerusalem)",
-                         "Latitude", "Longitude", "Accuracy (m)", "Distance from classroom (m)", "Location check"])
+                         "Latitude", "Longitude", "Accuracy (m)", "Distance from classroom (m)",
+                         "Location added later (Israel time)", "Location check"])
         def safe_cell(value):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for record in repo.records(lesson["id"]):
             checked = location_check(lesson, record)
             writer.writerow([lesson["id"], safe_cell(lesson["title"]), safe_cell(record["student_id"]),
                              safe_cell(record["name"]), israel_time(record["checked_in_at"]), record["latitude"],
-                             record["longitude"], record["accuracy"], checked["distance_m"], checked["location_status"]])
+                             record["longitude"], record["accuracy"], checked["distance_m"],
+                             israel_time(record["location_added_at"]) if record["location_added_at"] else "",
+                             checked["location_status"]])
         return Response("\ufeff" + output.getvalue(), mimetype="text/csv",
             headers={"Content-Disposition": f'attachment; filename="attendance-{code}.csv"'})
 
@@ -400,6 +417,8 @@ def create_app(test_config=None):
         if request.method == "POST":
             try:
                 location = read_location(request.form)
+                if request.form.get("location_state") in ("requested", "failed", "ready") and location is None:
+                    raise ValueError("Your location has not arrived. Share it again, or explicitly choose Continue without location.")
             except ValueError as error:
                 flash(str(error), "error")
                 return render_template("page.html", page="join", lesson=lesson, result=None)
@@ -414,7 +433,22 @@ def create_app(test_config=None):
                 lesson = lesson_or_404(code)
         elif lesson["is_open"] and repo.browser_registered(lesson["id"], g.browser_token):
             result = "browser_used"
-        return render_template("page.html", page="join", lesson=lesson, result=result)
+        return render_template("page.html", page="join", lesson=lesson, result=result,
+            can_add_location=lesson["is_open"] and repo.browser_missing_location(lesson["id"], g.browser_token))
+
+    @app.post("/join/<code>/location")
+    def add_attendance_location(code):
+        lesson = lesson_or_404(code.upper())
+        try:
+            location = read_location(request.form)
+            if location is None:
+                raise ValueError("Wait for Location ready before saving your location.")
+            if not repo.attach_location(lesson["id"], g.browser_token, location):
+                raise ValueError("No attendance without location is available for this browser in an open lecture.")
+            flash("Location saved to your attendance. The lecturer will see that it was added after check-in.", "success")
+        except ValueError as error:
+            flash(str(error), "error")
+        return redirect(url_for("join", code=lesson["code"]))
 
     return app
 

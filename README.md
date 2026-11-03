@@ -75,7 +75,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the twenty behavior tests, which use isolated temporary databases:
+Run the twenty-three behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -265,3 +265,10 @@ reference produces **Classroom not set**. Updating the reference recalculates ch
 Location can be denied, inaccurate indoors, or spoofed. These are distance checks,
 not proof of identity or physical absence. Do not automatically penalize students
 based on these labels. No classroom coordinates are assumed or filled in for you.
+
+Location sharing waits for the position before enabling submission. If a location
+request fails, students must retry or explicitly continue without location. Valid
+coordinates survive server-side form validation errors. A browser with an existing
+check-in lacking location can use **Add location to your attendance** while the
+lecture is open. This can only fill its own missing location once. The lecturer
+and CSV label the later submission time; it is not treated as location at check-in.

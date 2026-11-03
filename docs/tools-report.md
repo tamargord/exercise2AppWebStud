@@ -66,3 +66,9 @@ Location check: twenty behavior tests passed, including coordinates validation,
 no-location check-in, reference authorization, distance/uncertainty, persistence,
 CSV and privacy. Edge used simulated browser geolocation to test sharing and the
 lecturer comparison. Real classroom GPS accuracy still requires a phone test.
+
+Location submission fix: 23 tests passed, including missing-coordinate rejection
+after sharing is attempted, retaining coordinates on validation errors, and adding
+a missing location only to the same browser record once. The Edge test delayed
+the geolocation callback and verified attendance submission stays disabled until
+coordinates arrive. Previously collected location is never overwritten.
