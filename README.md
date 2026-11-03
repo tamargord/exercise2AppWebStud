@@ -113,7 +113,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the twenty-three behavior tests, which use isolated temporary databases:
+Run the twenty-five behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -312,3 +312,18 @@ coordinates survive server-side form validation errors. A browser with an existi
 check-in lacking location can use **Add location to your attendance** while the
 lecture is open. This can only fill its own missing location once. The lecturer
 and CSV label the later submission time; it is not treated as location at check-in.
+
+## Edit and delete classes
+
+Sign in as lecturer, select a class from **Your sessions**, then choose:
+
+- **Edit class** to change its name. The session code, QR link, attendance,
+  classroom location and feedback stay with the class.
+- **Delete class** to review a confirmation showing the number of attendance and
+  feedback records. Download the attendance CSV first if needed. Check the
+  confirmation box and select **Permanently delete class** to remove the class
+  and all its attendance and feedback. Its student link and QR stop working.
+  Deletion cannot be undone; **Cancel and keep class** returns without deleting.
+
+Both actions are restricted to lecturers and protected by CSRF tokens. Open and
+closed classes can be renamed or deleted.

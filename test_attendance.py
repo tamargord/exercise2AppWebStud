@@ -14,6 +14,51 @@ from exer2WebAppStud import AttendanceRepository, create_app, israel_time, locat
 
 
 class AttendanceTests(unittest.TestCase):
+    def test_edit_class_permissions_validation_and_preserved_records(self):
+        path = self.detail + "/edit"
+        self.assertEqual(self.client.get(path).status_code, 302)
+        self.post(path, title="Unauthorized change")
+        self.assertEqual(self.repo.find_session(self.code)["title"], "Software Engineering")
+        self.post(self.join, student_id="123", name="Dana")
+        lesson = self.repo.find_session(self.code)
+        self.repo.add_feedback(lesson["id"], "Dana", "comment", "Keep this")
+        self.repo.close(lesson["id"])
+        self.login()
+        self.assertEqual(self.client.post(path, data={"title": "No CSRF"}).status_code, 400)
+        for title in (" ", "x" * 121, "Invalid\nname"):
+            self.post(path, title=title)
+            self.assertEqual(self.repo.find_session(self.code)["title"], "Software Engineering")
+        response = self.post(path, title="Updated class")
+        self.assertIn(b"Class name updated", response.data)
+        saved = create_app(self.config).extensions["attendance"]
+        self.assertEqual(saved.find_session(self.code)["title"], "Updated class")
+        self.assertFalse(saved.find_session(self.code)["is_open"])
+        self.assertEqual(len(saved.records(lesson["id"])), 1)
+        self.assertEqual(len(saved.feedback(lesson["id"])), 1)
+
+    def test_delete_class_confirmation_authorization_and_related_records(self):
+        path = self.detail + "/delete"
+        lesson = self.repo.find_session(self.code)
+        another = self.repo.create_session("Keep this class")
+        self.repo.check_in(self.code, "123", "Dana")
+        self.repo.add_feedback(lesson["id"], "Dana", "comment", "Feedback")
+        self.assertEqual(self.client.get(path).status_code, 302)
+        self.post(path, confirm_delete="yes")
+        self.assertIsNotNone(self.repo.find_session(self.code))
+        self.login()
+        self.assertIn(b"1 attendance record(s)", self.client.get(path).data)
+        self.assertIsNotNone(self.repo.find_session(self.code))  # Confirmation GET only reads.
+        self.assertEqual(self.client.post(path, data={"confirm_delete": "yes"}).status_code, 400)
+        self.post(path)
+        self.assertIsNotNone(self.repo.find_session(self.code))
+        self.post(path, confirm_delete="yes")
+        self.assertIsNone(self.repo.find_session(self.code))
+        self.assertEqual(self.repo.records(lesson["id"]), [])
+        self.assertEqual(self.repo.feedback(lesson["id"]), [])
+        self.assertIsNotNone(self.repo.find_session(another))
+        for url in (self.join, self.detail, path, self.detail + "/export", self.detail + "/edit"):
+            self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_israel_date_time_winter_summer_and_midnight(self):
         self.assertEqual(israel_time("2026-11-03T20:04:12+00:00"), "03/11/2026 22:04:12")
         self.assertEqual(israel_time("2026-07-03T20:04:12+00:00"), "03/07/2026 23:04:12")

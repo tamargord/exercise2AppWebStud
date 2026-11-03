@@ -141,6 +141,17 @@ class AttendanceRepository:
         with self.connect() as db:
             db.execute("UPDATE class_sessions SET is_open = 0 WHERE id = ?", (session_id,))
 
+    def rename_session(self, session_id, title):
+        with self.connect() as db:
+            db.execute("UPDATE class_sessions SET title=? WHERE id=?", (title, session_id))
+
+    def delete_session(self, session_id):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM feedback WHERE session_id=?", (session_id,))
+            db.execute("DELETE FROM attendance WHERE session_id=?", (session_id,))
+            db.execute("DELETE FROM class_sessions WHERE id=?", (session_id,))
+
     def set_location(self, session_id, location, radius):
         with self.connect() as db:
             db.execute("UPDATE class_sessions SET latitude=?, longitude=?, accuracy=?, radius_m=? WHERE id=?",
@@ -326,6 +337,34 @@ def create_app(test_config=None):
         return render_template("page.html", page="detail", lesson=lesson,
             records=[location_check(lesson, row) for row in repo.records(lesson["id"])], feedback=repo.feedback(lesson["id"]),
             join_url=student_url(code))
+
+    @app.route("/lecturer/session/<code>/edit", methods=["GET", "POST"])
+    @lecturer_only
+    def edit_class(code):
+        lesson = lesson_or_404(code)
+        if request.method == "POST":
+            title = request.form.get("title", "").strip()
+            if not title or len(title) > 120 or any(ord(char) < 32 for char in title):
+                flash("Enter a class name of 1 to 120 characters without control characters.", "error")
+            else:
+                repo.rename_session(lesson["id"], title)
+                flash("Class name updated.", "success")
+                return redirect(url_for("detail", code=code))
+        return render_template("page.html", page="edit_class", lesson=lesson)
+
+    @app.route("/lecturer/session/<code>/delete", methods=["GET", "POST"])
+    @lecturer_only
+    def delete_class(code):
+        lesson = lesson_or_404(code)
+        if request.method == "POST":
+            if request.form.get("confirm_delete") != "yes":
+                flash("Confirm that you want to delete this class and its records.", "error")
+            else:
+                repo.delete_session(lesson["id"])
+                flash("Class and its attendance and feedback records deleted.", "success")
+                return redirect(url_for("dashboard"))
+        return render_template("page.html", page="delete_class", lesson=lesson,
+            attendance_count=len(repo.records(lesson["id"])), feedback_count=len(repo.feedback(lesson["id"])))
 
     @app.route("/lecturer/session/<code>/location", methods=["GET", "POST"])
     @lecturer_only

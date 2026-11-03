@@ -5,3 +5,5 @@
 select,textarea{font:inherit;font-size:16px;display:block;width:100%;border:1px solid #cbd8cf;border-radius:9px;padding:13px 14px;margin-bottom:20px;background:#fcfdfb;color:#192f2b;min-width:0}textarea{resize:vertical}select:focus,textarea:focus{outline:3px solid #c8e8d6;border-color:var(--green)}.feedback-item{margin:16px 0}.message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 
 .session-qr{display:block;max-width:100%;height:auto;margin-top:20px}
+
+.class-actions{justify-content:flex-start;flex-wrap:wrap;margin:20px 0}.danger{background:#a33424}.danger-outline{background:transparent;border-color:#bd6558;color:#9b3023}.confirmation{display:flex;align-items:flex-start;gap:10px;margin:24px 0;line-height:1.6}.confirmation input{width:20px;flex-shrink:0;margin:2px 0 0;min-height:20px}

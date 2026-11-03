@@ -78,3 +78,8 @@ The 23 behavior tests pass with valid simulated GPS for successful check-ins and
 explicit rejection tests for missing, invalid and skipped location. Edge verifies
 that denial keeps submission disabled, no skip control exists, and valid GPS
 enables attendance. Historical no-location behavior described above is superseded.
+
+Class management: 25 behavior tests passed, covering rename persistence, validation,
+preserved records and closure, authorization/CSRF, deletion confirmation, removal of
+related records and invalidation of old links. Edge exercised editing and deleting
+a temporary class. No real classroom records were deleted during verification.
