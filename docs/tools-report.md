@@ -83,3 +83,10 @@ Class management: 25 behavior tests passed, covering rename persistence, validat
 preserved records and closure, authorization/CSRF, deletion confirmation, removal of
 related records and invalidation of old links. Edge exercised editing and deleting
 a temporary class. No real classroom records were deleted during verification.
+
+Campus-area update: the location comparison now uses a configurable circular
+campus radius (default 1,000 m), rather than GPS uncertainty thresholds. It reports
+Within campus radius or Outside campus radius. Accuracy is still displayed.
+This supersedes the previous three-way classroom classification. The behavior
+and browser checks passed, including acceptance inside the campus radius even
+when reported accuracy is poor.

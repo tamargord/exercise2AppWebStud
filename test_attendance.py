@@ -67,13 +67,16 @@ class AttendanceTests(unittest.TestCase):
     def test_location_distance_accuracy_and_missing(self):
         lesson = dict(latitude=32.0, longitude=34.0, accuracy=10, radius_m=100)
         record = dict(latitude=32.0, longitude=34.0, accuracy=20)
-        self.assertEqual(location_check(lesson, record)["location_status"], "Within reference area")
+        self.assertEqual(location_check(lesson, record)["location_status"], "Within campus radius")
         record["latitude"] = 32.01
         checked = location_check(lesson, record)
-        self.assertEqual(checked["location_status"], "Outside reference area")
+        self.assertEqual(checked["location_status"], "Outside campus radius")
         self.assertGreater(checked["distance_m"], 1000)
         record["accuracy"] = 2000
-        self.assertEqual(location_check(lesson, record)["location_status"], "Uncertain accuracy")
+        self.assertEqual(location_check(lesson, record)["location_status"], "Outside campus radius")
+        lesson["radius_m"] = 1000
+        record["latitude"] = 32.005
+        self.assertEqual(location_check(lesson, record)["location_status"], "Within campus radius")
         record["latitude"] = None
         self.assertEqual(location_check(lesson, record)["location_status"], "Not shared")
 
@@ -91,10 +94,10 @@ class AttendanceTests(unittest.TestCase):
         row = restarted.records(restarted.find_session(self.code)["id"])[0]
         self.assertEqual(row["latitude"], 33)
         self.login()
-        self.assertIn(b"Outside reference area", self.client.get(self.detail).data)
+        self.assertIn(b"Outside campus radius", self.client.get(self.detail).data)
         rows = list(csv.reader(io.StringIO(self.client.get(self.detail + "/export").data.decode("utf-8-sig"))))
         self.assertEqual(rows[1][5:8], ["33.0", "35.0", "15.0"])
-        self.assertEqual(rows[1][-1], "Outside reference area")
+        self.assertEqual(rows[1][-1], "Outside campus radius")
 
     def test_invalid_location_and_no_permission(self):
         for values in [("nan", "34", "5"), ("91", "34", "5"), ("32", "181", "5"),

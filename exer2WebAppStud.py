@@ -49,21 +49,15 @@ def location_check(lesson, record):
     if record["latitude"] is None:
         return result
     if lesson["latitude"] is None:
-        result["location_status"] = "Classroom not set"
+        result["location_status"] = "Campus not set"
         return result
     lat1, lat2 = map(math.radians, (lesson["latitude"], record["latitude"]))
     dlat = lat2 - lat1
     dlon = math.radians(record["longitude"] - lesson["longitude"])
     a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
     distance = 6371000 * 2 * math.asin(math.sqrt(min(1, max(0, a))))
-    uncertainty = record["accuracy"] + lesson["accuracy"]
     radius = lesson["radius_m"]
-    if distance - uncertainty > radius:
-        status = "Outside reference area"
-    elif distance + uncertainty <= radius:
-        status = "Within reference area"
-    else:
-        status = "Uncertain accuracy"
+    status = "Within campus radius" if distance <= radius else "Outside campus radius"
     result.update(location_status=status, distance_m=round(distance))
     return result
 
@@ -375,9 +369,9 @@ def create_app(test_config=None):
                 location = read_location(request.form)
                 radius = float(request.form.get("radius", ""))
                 if location is None or not math.isfinite(radius) or not 10 <= radius <= 5000:
-                    raise ValueError("Set the classroom location and a radius from 10 to 5000 metres.")
+                    raise ValueError("Set the campus location and a radius from 10 to 5000 metres.")
                 repo.set_location(lesson["id"], location, radius)
-                flash("Classroom location saved. Distance checks use this reference and reported accuracy.", "success")
+                flash("Campus location saved. Distance checks use this reference and reported accuracy.", "success")
                 return redirect(url_for("detail", code=code))
             except ValueError as error:
                 flash(str(error), "error")

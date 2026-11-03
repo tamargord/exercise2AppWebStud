@@ -27,7 +27,7 @@ have been submitted for friends or from outside the classroom:
    for **Location ready**, and then confirm attendance. The lecturer first sets the
    classroom position and radius. The attendance table and CSV show the reported
    position, accuracy, distance, and whether it is within or outside the reference
-   area, or too uncertain to judge.
+   area, using the configured campus radius.
 
 These checks help the lecturer review attendance; they do not guarantee that only
 students physically in class can register. The restriction identifies a browser,
@@ -283,9 +283,9 @@ Students who enter incorrect details should contact their lecturer.
 
 ## Classroom location check
 
-1. On the lecturer session page choose **Set classroom location**. Stand in the
+1. On the lecturer session page choose **Set campus location**. Stand in the
    classroom and use **Use my current location**, or enter its known coordinates.
-   Set the radius (default 100 metres) and save. Browser location on a phone often
+   Set the radius (default 1,000 metres) and save. Browser location on a phone often
    gives better results than on a laptop. Use the public HTTPS link.
 2. Students choose **Share my current location**, approve their browser's location
    prompt, wait for **Location ready**, then confirm attendance. Location sharing
@@ -295,11 +295,14 @@ Students who enter incorrect details should contact their lecturer.
 3. The lecturer sees coordinates, reported accuracy, distance, and a comparison;
    the CSV contains the same fields. Student pages do not display other locations.
 
-The comparison uses both the student's and reference location's reported accuracy.
-**Outside reference area** means distance minus their combined accuracy is greater
-than the radius. **Within reference area** means distance plus combined accuracy
-is inside the radius. Otherwise the result is **Uncertain accuracy**. No classroom
-reference produces **Classroom not set**. Updating the reference recalculates checks.
+The campus check compares the reported GPS position with a radius around the
+lecturer's campus reference point. **Within campus radius** means the reported
+position is inside that radius; **Outside campus radius** means it is outside.
+GPS accuracy is displayed for information and does not change this classification.
+There is no **Uncertain accuracy** result. The default campus radius is 1,000 metres;
+the lecturer can adjust it in **Set campus location** to fit the campus. This is an
+approximate circle, not a map of the campus boundary. Changing the reference or
+radius recalculates the displayed checks. No reference produces **Campus not set**.
 
 Location can be denied, inaccurate indoors, or spoofed. These are distance checks,
 not proof of identity or physical absence. Do not automatically penalize students
