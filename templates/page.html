@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom | Attendance</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header><a class="brand" href="{{ url_for('home') }}"><span class="brand-icon">C</span> Classroom<span class="badge">EXERCISE 02</span></a>
+    {% if session.get('lecturer') %}<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button class="quiet">Sign out</button></form>{% else %}<a class="quiet" href="{{ url_for('login') }}">Lecturer login</a>{% endif %}
+  </header>
+  <main class="{{ 'wide' if page in ['dashboard', 'detail'] else 'narrow' }}">
+    {% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
+    {% if page == 'home' %}
+      <p class="eyebrow">LESS ADMIN. MORE LEARNING.</p><h1>Your class.<br>Your place in it.</h1>
+      <p class="lead">Record your attendance in a few seconds. Enter the code your lecturer shared to get started.</p>
+      <section class="card"><h2>Join a class</h2><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="code">Class code</label><input id="code" name="code" placeholder="e.g. A1B2C3" required maxlength="6" autocomplete="off" autocapitalize="characters"><button>Find my class <span aria-hidden="true">→</span></button></form></section>
+      <p class="muted">No downloads. Just your browser.</p>
+    {% elif page == 'login' %}
+      <p class="eyebrow">LECTURER SPACE</p><h1>Welcome back.</h1><p class="lead">Start a class and keep attendance in one place.</p>
+      <section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="password">Lecturer password</label><input type="password" id="password" name="password" required autocomplete="current-password"><button>Open dashboard</button></form></section>
+    {% elif page == 'dashboard' %}
+      <p class="eyebrow">LECTURER SPACE</p><h1>Ready for class.</h1><p class="lead">Open a session, share the code, and let students check in.</p>
+      <section class="card"><h2>Start a session</h2><form method="post" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><div><label for="title">Class name</label><input id="title" name="title" placeholder="Introduction to Software Engineering" required maxlength="120"></div><button>Start session</button></form></section>
+      <h2 class="section-title">Your sessions <span class="count">{{ lessons|length }}</span></h2>
+      {% for lesson in lessons %}<a class="session-row" href="{{ url_for('detail', code=lesson.code) }}"><div><strong>{{ lesson.title }}</strong><p class="muted">Code {{ lesson.code }} · {{ lesson.attendance_count }} checked in</p></div><span class="status {{ 'open' if lesson.is_open else '' }}">{{ 'Open' if lesson.is_open else 'Closed' }}</span></a>{% else %}<section class="empty">No sessions yet. Start your first class above.</section>{% endfor %}
+    {% elif page == 'detail' %}
+      <a class="back" href="{{ url_for('dashboard') }}">← All sessions</a><p class="eyebrow">CLASS SESSION <span class="status {{ 'open' if lesson.is_open else '' }}">{{ 'Open' if lesson.is_open else 'Closed' }}</span></p><h1>{{ lesson.title }}</h1>
+      <section class="card share"><div><h2>Invite your students</h2><p class="muted">Students open the link or enter this code on the home page.</p><div class="join-code">{{ lesson.code }}</div><a class="share-link" href="{{ join_url }}">{{ join_url }}</a><p class="muted">For a local demo, phones and this computer must use the same Wi-Fi.</p></div><div class="total"><strong>{{ records|length }}</strong><span>checked in</span></div></section>
+      <div class="toolbar"><h2>Attendance</h2><div class="actions"><a class="button secondary" href="{{ url_for('detail', code=lesson.code) }}">Refresh</a><a class="button" href="{{ url_for('export', code=lesson.code) }}">Download CSV</a></div></div>
+      {% if records %}<div class="table-wrap"><table><thead><tr><th>Student name</th><th>Student ID</th><th>Checked in (UTC)</th></tr></thead><tbody>{% for record in records %}<tr><td dir="auto">{{ record.name }}</td><td>{{ record.student_id }}</td><td>{{ record.checked_in_at }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<section class="empty">Waiting for your first student. Share the class link to begin.</section>{% endif %}
+      {% if lesson.is_open %}<form class="close-form" method="post" action="{{ url_for('close', code=lesson.code) }}"><input type="hidden" name="csrf" value="{{ session.csrf }}"><p class="muted">Finished? Closing the session stops new check-ins.</p><button class="secondary">Close session</button></form>{% endif %}
+    {% elif page == 'join' %}
+      <p class="eyebrow">STUDENT CHECK-IN · {{ lesson.code }}</p><h1>{{ lesson.title }}</h1>
+      {% if result == 'recorded' %}<section class="card success"><div class="success-icon">✓</div><h2>You're checked in.</h2><p>Your attendance has been saved. You can close this page.</p></section>
+      {% elif result == 'duplicate' %}<section class="card success"><h2>Already checked in.</h2><p>Your student ID already has an attendance record for this class. No duplicate was added.</p></section>
+      {% elif not lesson.is_open or result == 'closed' %}<section class="card"><h2>This session is closed.</h2><p>New check-ins are no longer available. Contact your lecturer if you need help.</p></section>
+      {% else %}<p class="lead">You're in the right place. Add your details to record your attendance.</p><section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="student_id">Student ID</label><input id="student_id" name="student_id" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" value="{{ request.form.get('student_id', '') }}" required><label for="name">Full name</label><input id="name" name="name" autocomplete="name" maxlength="100" dir="auto" value="{{ request.form.get('name', '') }}" required><button>Confirm attendance</button></form><p class="muted small">Your lecturer can view your name, student ID, and check-in time.</p></section>{% endif %}
+    {% elif page == 'error' %}<h1>Let's try again.</h1><section class="card"><p>{{ message }}</p><a class="button" href="{{ url_for('home') }}">Go to home page</a></section>{% endif %}
+  </main>
+  <footer>CLASSROOM <span>Simple tools for a better class.</span></footer>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Initial technical tools report
+
+Evaluation date: 2 November 2026. Scope: the first attendance milestone.
+This is an initial report; it does not cover the remaining features or replace
+the assignment's classroom demonstration.
+
+## Tools selected and tested
+
+| Tool | Purpose | Practical test and result |
+| --- | --- | --- |
+| Python 3.14 and Flask 3.1.3 | Web server, forms, routes, templates, signed login sessions | Installed in a local virtual environment. Lecturer login, session creation, student check-in, and closure passed through an actual HTTP server and Edge browser. |
+| Python sqlite3 / SQLite | Local persistent storage | Reopening the app against the same database retained attendance. Six simultaneous check-ins with the same student ID yielded exactly one record. |
+| Python csv | Spreadsheet export | CSV download passed in Edge. Parsed exports preserved Unicode names, columns, and UTC timestamps. Formula-like names were escaped. |
+| HTML and CSS | Smartphone-friendly student interface | Edge with mobile emulation at 320px and 390px widths showed no horizontal page overflow. Student and lecturer screenshots were visually inspected. |
+| Python unittest | Repeatable behavior verification | Eight tests passed for persistence, validation, authorization/logout, session creation/closure, CSV, unknown codes/CSRF, concurrency/session separation, and HTML escaping. |
+| Playwright 1.64.1 with installed Microsoft Edge | Browser automation for the prototype | Full lecturer/student workflow passed, including duplicate check-in, attendance table, CSV download, and closed-session message. Optional development dependency only. |
+
+## Design rationale
+
+Flask provides a small Python web application without a separate frontend build.
+SQLite provides persistent storage without installing a database server. Plain
+HTML/CSS avoids a native phone installation and external font or script services.
+CSV provides a simple downloadable spreadsheet-compatible attendance table.
+
+Official references used:
+
+- [Flask installation](https://flask.palletsprojects.com/en/stable/installation/)
+- [Flask SQLite pattern](https://flask.palletsprojects.com/en/stable/patterns/sqlite3/)
+
+## Limits and remaining practical checks
+
+- Physical phone access and classroom Wi-Fi connectivity have not been tested.
+  Run the phone-to-laptop demo before marking that requirement complete.
+- The lecturer refreshes the dashboard manually; there is no live push update.
+- Student identifiers are self-entered. Duplicate prevention is per identifier
+  per session and does not verify student identity or physical presence.
+- CSV import may require setting the student ID column to text to preserve
+  leading zeros and long identifiers. An actual Excel import has not been tested.
+- This is a local HTTP demonstration with one lecturer role, not a publicly
+  deployed service. Production hosting and large-class load testing remain open.
+- Comments, polls, transcription, video summarization, and homework review tools
+  have not been implemented or tested. Their evaluation remains part of the full
+  assignment deliverables.

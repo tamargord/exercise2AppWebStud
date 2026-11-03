@@ -1,0 +1,250 @@
+"""Mobile-friendly classroom attendance prototype."""
+
+import csv
+import hmac
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import sqlite3
+from datetime import datetime, timezone
+from functools import wraps
+from contextlib import contextmanager
+
+from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
+
+
+class AttendanceRepository:
+    """Persist attendance and enforce one record per student per session."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS class_sessions (
+                    id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+                    code TEXT NOT NULL UNIQUE, is_open INTEGER NOT NULL DEFAULT 1);
+                CREATE TABLE IF NOT EXISTS attendance (
+                    id INTEGER PRIMARY KEY,
+                    session_id INTEGER NOT NULL REFERENCES class_sessions(id),
+                    student_id TEXT NOT NULL, name TEXT NOT NULL, checked_in_at TEXT NOT NULL,
+                    UNIQUE(session_id, student_id));
+            """)
+
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def create_session(self, title):
+        for _ in range(10):
+            code = secrets.token_hex(3).upper()
+            try:
+                with self.connect() as db:
+                    db.execute("INSERT INTO class_sessions(title, code) VALUES (?, ?)", (title, code))
+                return code
+            except sqlite3.IntegrityError:
+                continue
+        raise RuntimeError("Could not allocate a session code. Try again.")
+
+    def sessions(self):
+        with self.connect() as db:
+            return db.execute("""SELECT s.*, COUNT(a.id) AS attendance_count
+                FROM class_sessions s LEFT JOIN attendance a ON a.session_id = s.id
+                GROUP BY s.id ORDER BY s.id DESC""").fetchall()
+
+    def find_session(self, code):
+        with self.connect() as db:
+            return db.execute("SELECT * FROM class_sessions WHERE code = ?", (code,)).fetchone()
+
+    def records(self, session_id):
+        with self.connect() as db:
+            return db.execute("SELECT * FROM attendance WHERE session_id = ? ORDER BY id", (session_id,)).fetchall()
+
+    def close(self, session_id):
+        with self.connect() as db:
+            db.execute("UPDATE class_sessions SET is_open = 0 WHERE id = ?", (session_id,))
+
+    def check_in(self, code, student_id, name):
+        with self.connect() as db:
+            # Serialize closure and check-in to avoid accepting a late check-in.
+            db.execute("BEGIN IMMEDIATE")
+            lesson = db.execute("SELECT * FROM class_sessions WHERE code = ?", (code,)).fetchone()
+            if lesson is None or not lesson["is_open"]:
+                return "closed"
+            try:
+                db.execute("""INSERT INTO attendance(session_id, student_id, name, checked_in_at)
+                    VALUES (?, ?, ?, ?)""", (lesson["id"], student_id, name,
+                    datetime.now(timezone.utc).isoformat(timespec="seconds")))
+            except sqlite3.IntegrityError:
+                return "duplicate"
+        return "recorded"
+
+
+def local_address():
+    """Determine the outbound LAN address without sending application data."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+            connection.connect(("192.0.2.1", 80))
+            return connection.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def create_app(test_config=None):
+    app = Flask(__name__)
+    app.config.update(MAX_CONTENT_LENGTH=16_384, SESSION_COOKIE_HTTPONLY=True,
+                      SESSION_COOKIE_SAMESITE="Lax")
+    if test_config is None:
+        instance = Path(app.instance_path)
+        instance.mkdir(exist_ok=True)
+        credentials_file = instance / "credentials.json"
+        if not credentials_file.exists():
+            credentials_file.write_text(json.dumps({"secret": secrets.token_hex(32),
+                "password": secrets.token_urlsafe(12)}), encoding="utf-8")
+        credentials = json.loads(credentials_file.read_text(encoding="utf-8"))
+        app.config.update(SECRET_KEY=credentials["secret"],
+            LECTURER_PASSWORD=os.environ.get("LECTURER_PASSWORD") or credentials["password"],
+            DATABASE=str(instance / "attendance.sqlite3"))
+    else:
+        app.config.update(test_config)
+    app.config["PUBLIC_URL"] = os.environ.get("APP_PUBLIC_URL", "").rstrip("/")
+    repo = AttendanceRepository(app.config["DATABASE"])
+    app.extensions["attendance"] = repo
+
+    def lecturer_only(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            if not session.get("lecturer"):
+                return redirect(url_for("login"))
+            return view(*args, **kwargs)
+        return wrapped
+
+    def lesson_or_404(code):
+        lesson = repo.find_session(code)
+        if lesson is None:
+            abort(404)
+        return lesson
+
+    @app.before_request
+    def csrf_protection():
+        session.setdefault("csrf", secrets.token_hex(32))
+        if request.method == "POST" and not hmac.compare_digest(
+                session["csrf"].encode(), request.form.get("csrf", "").encode()):
+            abort(400, description="This form expired. Reload the page and try again.")
+
+    @app.errorhandler(404)
+    def missing_page(error):
+        return render_template("page.html", page="error", message="That page or class session was not found."), 404
+
+    @app.errorhandler(400)
+    def invalid_form(error):
+        return render_template("page.html", page="error", message=error.description), 400
+
+    @app.route("/", methods=["GET", "POST"])
+    def home():
+        if request.method == "POST":
+            code = request.form.get("code", "").strip().upper()
+            if repo.find_session(code):
+                return redirect(url_for("join", code=code))
+            flash("Session not found. Check the code with your lecturer.", "error")
+        return render_template("page.html", page="home")
+
+    @app.route("/lecturer/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "POST":
+            if hmac.compare_digest(request.form.get("password", "").encode(),
+                                   app.config["LECTURER_PASSWORD"].encode()):
+                session.clear()
+                session.update(lecturer=True, csrf=secrets.token_hex(32))
+                return redirect(url_for("dashboard"))
+            flash("Incorrect lecturer password.", "error")
+        return render_template("page.html", page="login")
+
+    @app.post("/lecturer/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("home"))
+
+    @app.route("/lecturer", methods=["GET", "POST"])
+    @lecturer_only
+    def dashboard():
+        if request.method == "POST":
+            title = request.form.get("title", "").strip()
+            if not title or len(title) > 120:
+                flash("Enter a class name of 1 to 120 characters.", "error")
+            else:
+                return redirect(url_for("detail", code=repo.create_session(title)))
+        return render_template("page.html", page="dashboard", lessons=repo.sessions())
+
+    @app.get("/lecturer/session/<code>")
+    @lecturer_only
+    def detail(code):
+        lesson = lesson_or_404(code)
+        base = app.config["PUBLIC_URL"] or request.host_url.rstrip("/")
+        if not app.config["PUBLIC_URL"] and request.host.split(":")[0] in ("localhost", "127.0.0.1"):
+            base = f"http://{local_address()}:{request.environ.get('SERVER_PORT', '5000')}"
+        return render_template("page.html", page="detail", lesson=lesson,
+            records=repo.records(lesson["id"]), join_url=base + url_for("join", code=code))
+
+    @app.post("/lecturer/session/<code>/close")
+    @lecturer_only
+    def close(code):
+        repo.close(lesson_or_404(code)["id"])
+        flash("Session closed. Attendance is saved.", "success")
+        return redirect(url_for("detail", code=code))
+
+    @app.get("/lecturer/session/<code>/export")
+    @lecturer_only
+    def export(code):
+        lesson = lesson_or_404(code)
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in time (UTC)"])
+        def safe_cell(value):
+            return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+        for record in repo.records(lesson["id"]):
+            writer.writerow([lesson["id"], safe_cell(lesson["title"]), record["student_id"],
+                             safe_cell(record["name"]), record["checked_in_at"]])
+        return Response("\ufeff" + output.getvalue(), mimetype="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="attendance-{code}.csv"'})
+
+    @app.route("/join/<code>", methods=["GET", "POST"])
+    def join(code):
+        code = code.upper()
+        lesson = lesson_or_404(code)
+        result = None
+        if request.method == "POST":
+            student_id = request.form.get("student_id", "").strip()
+            name = request.form.get("name", "").strip()
+            if not (student_id.isascii() and student_id.isdecimal() and 1 <= len(student_id) <= 20):
+                flash("Enter a student ID containing 1 to 20 digits.", "error")
+            elif not name or len(name) > 100 or any(ord(char) < 32 for char in name):
+                flash("Enter your full name (up to 100 characters).", "error")
+            else:
+                result = repo.check_in(code, student_id, name)
+                lesson = lesson_or_404(code)
+        return render_template("page.html", page="join", lesson=lesson, result=result)
+
+    return app
+
+
+def main():
+    app = create_app()
+    port = int(os.environ.get("PORT", "5000"))
+    print(f"Lecturer dashboard: http://127.0.0.1:{port}/lecturer", flush=True)
+    print(f"Lecturer password: {app.config['LECTURER_PASSWORD']}", flush=True)
+    print(f"Phones on the same Wi-Fi: http://{local_address()}:{port}", flush=True)
+    app.run(host="0.0.0.0", port=port, debug=False)
+
+
+if __name__ == "__main__":
+    main()

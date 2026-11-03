@@ -1,0 +1,208 @@
+# Classroom Teaching Web App - Exercise 2
+
+## Project status
+
+The first attendance prototype is implemented using Python, Flask, and SQLite.
+It includes a password-protected lecturer dashboard, mobile student check-in,
+persistent records, duplicate prevention, session closure, and CSV export.
+Comments, polls, and AI features remain planned. Actual phone connectivity in
+the classroom still needs a real-device test.
+
+## Run on Windows
+
+From the project folder (`exercise2AppWebStud`), run:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe exer2WebAppStud.py
+```
+
+The virtual environment and dependencies have already been created on this
+computer, so the final command is enough to start it here.
+
+1. Open `http://127.0.0.1:5000/lecturer` on the laptop.
+2. Sign in with the lecturer password printed in the terminal.
+3. Enter a class name and start a session.
+4. Put the laptop and phone on the same Wi-Fi. Open the student link displayed in
+   the session dashboard on the phone, or use the phone address printed in the
+   terminal and enter the session code.
+5. Enter a student ID and full name, then confirm attendance.
+6. On the lecturer page, select **Refresh** to see new records, then
+   **Download CSV** to export them. Select **Close session** to stop check-ins.
+
+Keep the terminal running; press Ctrl+C to stop the server. The app listens on
+port 5000 on all network interfaces. If Windows prompts, allow Python on your
+private demo network. Phone access depends on firewall settings and Wi-Fi client
+isolation; a shared hotspot is an alternative when classroom Wi-Fi blocks peers.
+The phone must use the laptop's LAN address, not `localhost`.
+
+Optional PowerShell configuration before launching:
+
+```powershell
+$env:PORT = '5000'
+$env:APP_PUBLIC_URL = 'http://192.168.1.100:5000'
+```
+
+Replace the example address with your laptop's address if automatic link
+detection chooses the wrong network adapter. `LECTURER_PASSWORD` can optionally
+set your own password. Otherwise, the app generates one and retains it with its
+session-signing key in `instance/credentials.json`. Attendance is stored in
+`instance/attendance.sqlite3`; both are excluded from Git. Restarting preserves
+the password, sessions, and attendance.
+
+This is a local classroom prototype using Flask's development server and HTTP.
+Public hosting requires a production server and HTTPS configuration. Students
+self-report identity; check-in does not independently prove physical presence.
+Timestamps are stored and exported in UTC. CSV is UTF-8 with a BOM for Unicode
+names; when importing into Excel, treat student IDs as text to preserve leading
+zeros and avoid numeric precision loss.
+
+## Verification
+
+Run the eight behavior tests, which use isolated temporary databases:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v
+```
+
+Optional browser workflow test (requires Microsoft Edge):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe browser_smoke.py
+```
+
+The browser test uses temporary data, opens a local test server, exercises both
+roles, and checks the student form at 320px and 390px widths. It does not replace
+a physical phone test. See [tool evaluation](docs/tools-report.md) for results.
+
+## Problem
+
+Lecturers need a simple way to record classroom attendance and involve students
+without switching between complicated teaching tools. Students need to access
+these features easily from their smartphones.
+
+## Goal
+
+Design and demonstrate an end-to-end, mobile-friendly teaching web application.
+The main priority is attendance recording and a spreadsheet that the lecturer can
+view or download. The project emphasizes achievable software design and reuse of
+existing tools and libraries.
+
+Students will open a link in a smartphone browser. No native mobile application
+or app-store installation is required. Lecturers will use a browser dashboard,
+normally on a laptop.
+
+## Users
+
+| Role | Main activities |
+| --- | --- |
+| Student | Join a class session, record attendance, submit comments, answer polls, and request homework feedback. |
+| Lecturer | Start and close sessions, review and export attendance, read comments, create polls, and request video summaries or homework reviews. |
+
+## Project scope
+
+All five features in the assignment remain in the project scope. Attendance is
+the first implementation milestone; the other features are subsequent milestones,
+not features assumed to be optional.
+
+| Feature | Planned behavior | Order |
+| --- | --- | --- |
+| Attendance | A student checks in to an active session. The system records the student and time automatically, and the lecturer views and downloads the attendance table. | First |
+| Comments and suggestions | Students submit text during or outside class; the lecturer can review saved submissions. | After attendance |
+| Quick polls | A lecturer creates a short question with answer options; students vote and the lecturer views totals. | After attendance |
+| Class video summaries | A lecturer supplies a recording or its transcript through a feasible, tested workflow and receives an AI summary. | After tool evaluation |
+| Homework reviews | Students and lecturers receive LLM feedback, with comparisons against other submitted work within the class. | After tool evaluation |
+
+The precise AI tools and input formats will be selected after practical tests.
+The tools report will distinguish working capabilities from planned capabilities.
+
+### Scope boundaries
+
+- A working classroom demonstration lasting approximately 10 minutes.
+- A responsive student interface usable in a smartphone browser.
+- No required integration with Moodle, Zoom, Google Classroom, or the university
+  student information system. Recorded material can be supplied separately.
+- No native Android or iOS application.
+- Design only capabilities that can realistically be implemented or composed from
+  available tools.
+
+## First milestone: attendance
+
+### Proposed workflow
+
+1. The lecturer opens the dashboard and starts a class session.
+2. The application creates a session link and a join code. A QR code is a possible
+   convenience for opening the same link.
+3. Students open the link on their phones and enter their student identifier and
+   name. The first demo uses self-entered identity.
+4. Students confirm attendance. The system stores the session, student identifier,
+   name, and check-in timestamp automatically.
+5. A second check-in with the same student identifier in the same session does not
+   create another attendance record.
+6. The lecturer refreshes the attendance table and downloads a CSV file that can be
+   opened in spreadsheet software.
+7. The lecturer closes the session; further check-ins are rejected.
+
+This is a proposed interpretation of automatic attendance: students initiate a
+check-in and the system handles recording and spreadsheet preparation. It does
+not establish physical presence or prevent someone from using another student's
+identifier. Stronger identity or presence checks require a separate design
+decision before being claimed as supported.
+
+### Acceptance criteria
+
+- A real smartphone can reach the running application through the demo network or
+  a hosted URL, rather than a laptop-only localhost address.
+- A student can complete check-in on a narrow screen without horizontal scrolling.
+- A valid check-in appears in the correct lecturer session with a timestamp.
+- Missing required fields and invalid or closed sessions produce clear messages.
+- Repeating a check-in does not create duplicate attendance for that student and
+  session.
+- Attendance survives an application restart.
+- The lecturer can export records with session ID, student identifier, student
+  name, and check-in time, including a documented timezone.
+- Only the lecturer can start or close sessions and access attendance exports.
+  The prototype uses password login, a signed session cookie, and CSRF tokens on
+  every form submission. Student sessions cannot access lecturer data.
+
+### Initial design concepts
+
+These are concepts to refine in the design documents. Currently the
+`AttendanceRepository` class handles storage and atomic check-in, and Flask
+routes handle validation, authorization, and CSV export. The other classes below
+have not been introduced yet:
+
+- `ClassSession`: session identifier, course label, join code, and open/closed state.
+- `Student`: student identifier and display name.
+- `AttendanceRecord`: a student, a session, and a check-in timestamp.
+- `AttendanceService`: validates sessions and records check-ins without duplicates.
+- `AttendanceRepository`: persists and retrieves attendance data.
+- `AttendanceExporter`: prepares attendance data as CSV.
+
+## Required assignment deliverables
+
+- [x] Create a local project repository and define the problem and scope here.
+- [ ] Test candidate tools in practice and write a technical tools report.
+- [ ] Write a Statement of Work (SoW).
+- [ ] Write a Software Requirements Specification (SRS).
+- [ ] Define main use cases and user stories.
+- [ ] Define main software components.
+- [ ] Draw detailed class diagrams and sequence diagrams.
+- [ ] Define a testing strategy covering the designed classes.
+- [ ] Implement or compose the demo web application.
+- [ ] Demonstrate the application in class.
+- [ ] Write a short conclusion describing results and limitations.
+
+## Next work
+
+Verify the attendance prototype using a physical smartphone on the demo network.
+Use the prototype and initial tools report to write the SoW and SRS, then refine
+the component/class design. Evaluate tools for comments, polls, and AI features
+before claiming those capabilities are complete. No AI service has been tested.
+
+## Assignment reference
+
+Introduction to Software Engineering, Ex2: Vibe Coding & Deep Designing:
+Web-based Teaching Tool, supplied as `I2SE_Exe2.docx.pdf`.

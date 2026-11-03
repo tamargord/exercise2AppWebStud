@@ -1,0 +1,110 @@
+"""Behavior tests using isolated temporary databases, never real attendance."""
+
+import csv
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+from exer2WebAppStud import AttendanceRepository, create_app
+
+
+class AttendanceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.config = dict(TESTING=True, SECRET_KEY="test-only", LECTURER_PASSWORD="test-password",
+                           DATABASE=str(Path(self.temp.name) / "attendance.sqlite3"))
+        self.app = create_app(self.config)
+        self.client = self.app.test_client()
+        self.repo = self.app.extensions["attendance"]
+        self.code = self.repo.create_session("Software Engineering")
+        self.join = f"/join/{self.code}"
+        self.detail = f"/lecturer/session/{self.code}"
+
+    def post(self, path, **fields):
+        self.client.get("/")
+        with self.client.session_transaction() as cookie:
+            fields["csrf"] = cookie["csrf"]
+        return self.client.post(path, data=fields, follow_redirects=True)
+
+    def login(self):
+        return self.post("/lecturer/login", password="test-password")
+
+    def test_check_in_duplicate_and_persistence(self):
+        response = self.post(self.join, student_id="00123", name="Dana Student")
+        self.assertIn(b"You're checked in.", response.data)
+        response = self.post(self.join, student_id="00123", name="Changed name")
+        self.assertIn(b"Already checked in.", response.data)
+        restarted = create_app(self.config).extensions["attendance"]
+        records = restarted.records(restarted.find_session(self.code)["id"])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "Dana Student")
+        self.assertEqual(records[0]["student_id"], "00123")
+        self.assertTrue(records[0]["checked_in_at"].endswith("+00:00"))
+
+    def test_validation(self):
+        for student_id, name in [("", "Dana"), ("abc", "Dana"), ("123", " "),
+                                 ("1" * 21, "Dana"), ("123", "a" * 101)]:
+            response = self.post(self.join, student_id=student_id, name=name)
+            self.assertIn(b'role="alert"', response.data)
+        self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
+
+    def test_lecturer_permissions_and_logout(self):
+        for path in ["/lecturer", self.detail, self.detail + "/export"]:
+            self.assertEqual(self.client.get(path).status_code, 302)
+        self.post(self.detail + "/close")
+        self.assertTrue(self.repo.find_session(self.code)["is_open"])
+        self.assertIn(b"Incorrect lecturer password", self.post("/lecturer/login", password="wrong").data)
+        self.login()
+        self.assertEqual(self.client.get(self.detail).status_code, 200)
+        self.post("/lecturer/logout")
+        self.assertEqual(self.client.get(self.detail + "/export").status_code, 302)
+
+    def test_session_creation_and_closure(self):
+        self.login()
+        self.post("/lecturer", title="New lecture")
+        self.assertEqual(len(self.repo.sessions()), 2)
+        self.post("/lecturer", title=" ")
+        self.assertEqual(len(self.repo.sessions()), 2)
+        self.post(self.detail + "/close")
+        self.assertIn(b"This session is closed", self.post(self.join, student_id="123", name="Dana").data)
+        self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
+
+    def test_csv_unicode_formula_and_escaping(self):
+        self.post(self.join, student_id="123", name="=SUM(1,2)")
+        self.post(self.join, student_id="456", name="דנה כהן")
+        self.login()
+        response = self.client.get(self.detail + "/export")
+        rows = list(csv.reader(io.StringIO(response.data.decode("utf-8-sig"))))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("attachment", response.headers["Content-Disposition"])
+        self.assertEqual(rows[1][3], "'=SUM(1,2)")
+        self.assertEqual(rows[2][3], "דנה כהן")
+        self.assertIn("UTC", rows[0][4])
+
+    def test_invalid_code_and_csrf(self):
+        self.assertEqual(self.client.get("/join/NOSUCH").status_code, 404)
+        self.assertIn(b"Session not found", self.post("/", code="NOSUCH").data)
+        self.assertEqual(self.client.post(self.join, data={"student_id": "123", "name": "Dana"}).status_code, 400)
+        response = self.post("/", code=self.code.lower())
+        self.assertIn(b"Confirm attendance", response.data)
+
+    def test_separate_sessions_and_simultaneous_duplicates(self):
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda _: self.repo.check_in(self.code, "123", "Dana"), range(6)))
+        self.assertEqual(results.count("recorded"), 1)
+        self.assertEqual(results.count("duplicate"), 5)
+        another = self.repo.create_session("Next lecture")
+        self.assertEqual(self.repo.check_in(another, "123", "Dana"), "recorded")
+
+    def test_student_page_escapes_html(self):
+        code = self.repo.create_session("<script>alert(1)</script>")
+        response = self.client.get(f"/join/{code}")
+        self.assertNotIn(b"<script>", response.data)
+        self.assertIn(b"&lt;script&gt;", response.data)
+
+
+if __name__ == "__main__":
+    unittest.main()

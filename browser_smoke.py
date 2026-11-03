@@ -1,0 +1,70 @@
+"""Optional end-to-end test. Requires Playwright and installed Microsoft Edge."""
+
+import os
+from pathlib import Path
+import tempfile
+import threading
+
+from playwright.sync_api import sync_playwright, expect
+from werkzeug.serving import make_server
+
+from exer2WebAppStud import create_app
+
+
+def main():
+    with tempfile.TemporaryDirectory() as directory:
+        app = create_app(dict(TESTING=True, SECRET_KEY="browser-test-only",
+            LECTURER_PASSWORD="browser-test-password", DATABASE=str(Path(directory) / "test.sqlite3")))
+        server = make_server("127.0.0.1", 0, app, threaded=True)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        screenshots = Path(os.environ.get("TEMP", directory)) / "exer2-preview"
+        screenshots.mkdir(exist_ok=True)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel="msedge", headless=True)
+                lecturer = browser.new_page(viewport={"width": 1440, "height": 1000})
+                lecturer.goto(base + "/lecturer")
+                lecturer.get_by_label("Lecturer password").fill("browser-test-password")
+                lecturer.get_by_role("button", name="Open dashboard").click()
+                lecturer.get_by_label("Class name").fill("Introduction to Software Engineering")
+                lecturer.get_by_role("button", name="Start session").click()
+                code = lecturer.locator(".join-code").inner_text()
+                student = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                student.goto(base)
+                student.get_by_label("Class code").fill(code.lower())
+                student.get_by_role("button", name="Find my class").click()
+                for width in [320, 390]:
+                    student.set_viewport_size({"width": width, "height": 844})
+                    assert student.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Phone page overflows"
+                student.screenshot(path=str(screenshots / "student-check-in.png"), full_page=True)
+                student.get_by_label("Student ID").fill("001234567")
+                student.get_by_label("Full name").fill("Dana Cohen")
+                student.get_by_role("button", name="Confirm attendance").click()
+                expect(student.get_by_role("heading", name="You're checked in.")).to_be_visible()
+                student.goto(base + "/join/" + code)
+                student.get_by_label("Student ID").fill("001234567")
+                student.get_by_label("Full name").fill("Dana Cohen")
+                student.get_by_role("button", name="Confirm attendance").click()
+                expect(student.get_by_role("heading", name="Already checked in.")).to_be_visible()
+                lecturer.get_by_role("link", name="Refresh", exact=True).click()
+                expect(lecturer.get_by_role("cell", name="Dana Cohen")).to_be_visible()
+                lecturer.screenshot(path=str(screenshots / "lecturer-dashboard.png"), full_page=True)
+                with lecturer.expect_download() as download:
+                    lecturer.get_by_role("link", name="Download CSV").click()
+                assert download.value.suggested_filename == f"attendance-{code}.csv"
+                lecturer.get_by_role("button", name="Close session").click()
+                student.goto(base + "/join/" + code)
+                expect(student.get_by_role("heading", name="This session is closed.")).to_be_visible()
+                browser.close()
+            print("Browser workflow passed: lecturer login, create, mobile join, duplicate, table, CSV, closure.")
+            print(f"Screenshots: {screenshots}")
+        finally:
+            server.shutdown()
+            worker.join()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    main()
