@@ -15,7 +15,9 @@
     {% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
     {% if page == 'home' %}
       <p class="eyebrow">LESS ADMIN. MORE LEARNING.</p><h1>Your class.<br>Your place in it.</h1>
-      <p class="lead">Record your attendance in a few seconds. Enter the code your lecturer shared to get started.</p>
+      {% if active_lessons %}<p class="lead">Choose your lecture, then enter your name and student ID to mark attendance.</p>
+      {% for lesson in active_lessons %}<a class="session-row" href="{{ url_for('join', code=lesson.code) }}"><strong>{{ lesson.title }}</strong><span>Mark attendance</span></a>{% endfor %}
+      {% else %}<p class="lead">No lecture is open for attendance yet. Your lecturer needs to start a session first. Then scan the QR code again to enter your name.</p>{% endif %}
       <section class="card"><h2>Join a class</h2><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="code">Class code</label><input id="code" name="code" placeholder="e.g. A1B2C3" required maxlength="6" autocomplete="off" autocapitalize="characters"><button>Find my class <span aria-hidden="true">→</span></button></form></section>
       <p class="muted">No downloads. Just your browser.</p>
     {% elif page == 'login' %}

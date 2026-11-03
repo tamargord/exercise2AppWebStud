@@ -169,12 +169,15 @@ def create_app(test_config=None):
 
     @app.route("/", methods=["GET", "POST"])
     def home():
+        active_lessons = [lesson for lesson in repo.sessions() if lesson["is_open"]]
+        if request.method == "GET" and len(active_lessons) == 1:
+            return redirect(url_for("join", code=active_lessons[0]["code"]))
         if request.method == "POST":
             code = request.form.get("code", "").strip().upper()
             if repo.find_session(code):
                 return redirect(url_for("join", code=code))
             flash("Session not found. Check the code with your lecturer.", "error")
-        return render_template("page.html", page="home")
+        return render_template("page.html", page="home", active_lessons=active_lessons)
 
     @app.route("/lecturer/login", methods=["GET", "POST"])
     def login():

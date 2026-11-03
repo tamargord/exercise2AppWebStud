@@ -46,6 +46,20 @@ class AttendanceTests(unittest.TestCase):
         self.assertEqual(records[0]["student_id"], "00123")
         self.assertTrue(records[0]["checked_in_at"].endswith("+00:00"))
 
+    def test_general_qr_opens_name_form_or_lecture_choice(self):
+        response = self.client.get("/", follow_redirects=True)
+        self.assertIn(b'for="name">Full name', response.data)
+        self.assertNotIn(b'for="code"', response.data)
+        other = self.repo.create_session("Second lecture")
+        response = self.client.get("/")
+        self.assertIn(self.join.encode(), response.data)
+        self.assertIn(f"/join/{other}".encode(), response.data)
+        for lesson in self.repo.sessions():
+            self.repo.close(lesson["id"])
+        response = self.client.get("/")
+        self.assertIn(b"No lecture is open", response.data)
+        self.assertNotIn(b'Mark attendance</span>', response.data)
+
     def test_validation(self):
         for student_id, name in [("", "Dana"), ("has space", "Dana"), ("123", " "),
                                  ("1" * 41, "Dana"), ("123", "a" * 101)]:

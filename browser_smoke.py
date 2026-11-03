@@ -33,8 +33,7 @@ def main():
                 code = lecturer.locator(".join-code").inner_text()
                 student = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
                 student.goto(base)
-                student.get_by_label("Class code").fill(code.lower())
-                student.get_by_role("button", name="Find my class").click()
+                expect(student.get_by_label("Full name")).to_be_visible()
                 for width in [320, 390]:
                     student.set_viewport_size({"width": width, "height": 844})
                     assert student.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Phone page overflows"

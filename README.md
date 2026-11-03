@@ -65,7 +65,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the twelve behavior tests, which use isolated temporary databases:
+Run the thirteen behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -215,3 +215,7 @@ before claiming those capabilities are complete. No AI service has been tested.
 
 Introduction to Software Engineering, Ex2: Vibe Coding & Deep Designing:
 Web-based Teaching Tool, supplied as `I2SE_Exe2.docx.pdf`.
+
+The general website QR opens the name/identifier attendance form directly when
+exactly one lecture is open. With multiple open lectures, students choose their
+lecture first. With no open lectures, the page asks the lecturer to start one.
