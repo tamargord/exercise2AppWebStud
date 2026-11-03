@@ -4,6 +4,7 @@ import csv
 import hmac
 import io
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -26,6 +27,45 @@ ISRAEL_TIME = ZoneInfo("Asia/Jerusalem")
 def israel_time(value, format="%d/%m/%Y %H:%M:%S"):
     """Show stored UTC timestamps in Israel's local time, including DST."""
     return datetime.fromisoformat(value).astimezone(ISRAEL_TIME).strftime(format)
+
+
+def read_location(form):
+    values = [form.get(key, "").strip() for key in ("latitude", "longitude", "accuracy")]
+    if not any(values):
+        return None
+    try:
+        lat, lon, accuracy = map(float, values)
+        if not all(math.isfinite(x) for x in (lat, lon, accuracy)) or not (
+                -90 <= lat <= 90 and -180 <= lon <= 180 and 0 <= accuracy <= 100000):
+            raise ValueError
+        return lat, lon, accuracy
+    except (ValueError, TypeError):
+        raise ValueError("Location is invalid. Share your location again, or submit without location.")
+
+
+def location_check(lesson, record):
+    result = dict(record)
+    result.update(location_status="Not shared", distance_m=None)
+    if record["latitude"] is None:
+        return result
+    if lesson["latitude"] is None:
+        result["location_status"] = "Classroom not set"
+        return result
+    lat1, lat2 = map(math.radians, (lesson["latitude"], record["latitude"]))
+    dlat = lat2 - lat1
+    dlon = math.radians(record["longitude"] - lesson["longitude"])
+    a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    distance = 6371000 * 2 * math.asin(math.sqrt(min(1, max(0, a))))
+    uncertainty = record["accuracy"] + lesson["accuracy"]
+    radius = lesson["radius_m"]
+    if distance - uncertainty > radius:
+        status = "Outside reference area"
+    elif distance + uncertainty <= radius:
+        status = "Within reference area"
+    else:
+        status = "Uncertain accuracy"
+    result.update(location_status=status, distance_m=round(distance))
+    return result
 
 
 class AttendanceRepository:
@@ -52,6 +92,14 @@ class AttendanceRepository:
             if "browser_token" not in {column["name"] for column in db.execute("PRAGMA table_info(attendance)")}:
                 db.execute("ALTER TABLE attendance ADD COLUMN browser_token TEXT")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS attendance_browser ON attendance(session_id, browser_token)")
+            for table, additions in {
+                "attendance": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL"},
+                "class_sessions": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "radius_m": "REAL"},
+            }.items():
+                columns = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
+                for name, sql_type in additions.items():
+                    if name not in columns:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
 
     @contextmanager
     def connect(self):
@@ -93,6 +141,11 @@ class AttendanceRepository:
         with self.connect() as db:
             db.execute("UPDATE class_sessions SET is_open = 0 WHERE id = ?", (session_id,))
 
+    def set_location(self, session_id, location, radius):
+        with self.connect() as db:
+            db.execute("UPDATE class_sessions SET latitude=?, longitude=?, accuracy=?, radius_m=? WHERE id=?",
+                       (*location, radius, session_id))
+
     def add_feedback(self, session_id, name, kind, message):
         with self.connect() as db:
             db.execute("""INSERT INTO feedback(session_id, name, kind, message, submitted_at)
@@ -109,7 +162,7 @@ class AttendanceRepository:
             return db.execute("SELECT 1 FROM attendance WHERE session_id = ? AND browser_token = ?",
                               (session_id, browser_token)).fetchone() is not None
 
-    def check_in(self, code, student_id, name, browser_token=None):
+    def check_in(self, code, student_id, name, browser_token=None, location=None):
         with self.connect() as db:
             # Serialize closure and check-in to avoid accepting a late check-in.
             db.execute("BEGIN IMMEDIATE")
@@ -122,9 +175,10 @@ class AttendanceRepository:
                 if previous:
                     return "duplicate" if previous["student_id"] == student_id else "browser_used"
             try:
-                db.execute("""INSERT INTO attendance(session_id, student_id, name, checked_in_at, browser_token)
-                    VALUES (?, ?, ?, ?, ?)""", (lesson["id"], student_id, name,
-                    datetime.now(timezone.utc).isoformat(timespec="seconds"), browser_token))
+                db.execute("""INSERT INTO attendance(session_id, student_id, name, checked_in_at, browser_token,
+                    latitude, longitude, accuracy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", (lesson["id"], student_id, name,
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"), browser_token,
+                    *(location or (None, None, None))))
             except sqlite3.IntegrityError:
                 return "duplicate"
         return "recorded"
@@ -256,8 +310,25 @@ def create_app(test_config=None):
     def detail(code):
         lesson = lesson_or_404(code)
         return render_template("page.html", page="detail", lesson=lesson,
-            records=repo.records(lesson["id"]), feedback=repo.feedback(lesson["id"]),
+            records=[location_check(lesson, row) for row in repo.records(lesson["id"])], feedback=repo.feedback(lesson["id"]),
             join_url=student_url(code))
+
+    @app.route("/lecturer/session/<code>/location", methods=["GET", "POST"])
+    @lecturer_only
+    def classroom_location(code):
+        lesson = lesson_or_404(code)
+        if request.method == "POST":
+            try:
+                location = read_location(request.form)
+                radius = float(request.form.get("radius", ""))
+                if location is None or not math.isfinite(radius) or not 10 <= radius <= 5000:
+                    raise ValueError("Set the classroom location and a radius from 10 to 5000 metres.")
+                repo.set_location(lesson["id"], location, radius)
+                flash("Classroom location saved. Distance checks use this reference and reported accuracy.", "success")
+                return redirect(url_for("detail", code=code))
+            except ValueError as error:
+                flash(str(error), "error")
+        return render_template("page.html", page="location", lesson=lesson)
 
     def student_url(code):
         base = app.config["PUBLIC_URL"] or request.host_url.rstrip("/")
@@ -309,12 +380,15 @@ def create_app(test_config=None):
         lesson = lesson_or_404(code)
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in date and time (Israel - Asia/Jerusalem)"])
+        writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in date and time (Israel - Asia/Jerusalem)",
+                         "Latitude", "Longitude", "Accuracy (m)", "Distance from classroom (m)", "Location check"])
         def safe_cell(value):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for record in repo.records(lesson["id"]):
+            checked = location_check(lesson, record)
             writer.writerow([lesson["id"], safe_cell(lesson["title"]), safe_cell(record["student_id"]),
-                             safe_cell(record["name"]), israel_time(record["checked_in_at"])])
+                             safe_cell(record["name"]), israel_time(record["checked_in_at"]), record["latitude"],
+                             record["longitude"], record["accuracy"], checked["distance_m"], checked["location_status"]])
         return Response("\ufeff" + output.getvalue(), mimetype="text/csv",
             headers={"Content-Disposition": f'attachment; filename="attendance-{code}.csv"'})
 
@@ -324,6 +398,11 @@ def create_app(test_config=None):
         lesson = lesson_or_404(code)
         result = None
         if request.method == "POST":
+            try:
+                location = read_location(request.form)
+            except ValueError as error:
+                flash(str(error), "error")
+                return render_template("page.html", page="join", lesson=lesson, result=None)
             student_id = request.form.get("student_id", "").strip()
             name = request.form.get("name", "").strip()
             if not re.fullmatch(r"[\w.-]{1,40}", student_id):
@@ -331,7 +410,7 @@ def create_app(test_config=None):
             elif not name or len(name) > 100 or any(ord(char) < 32 for char in name):
                 flash("Enter your full name (up to 100 characters).", "error")
             else:
-                result = repo.check_in(code, student_id, name, g.browser_token)
+                result = repo.check_in(code, student_id, name, g.browser_token, location)
                 lesson = lesson_or_404(code)
         elif lesson["is_open"] and repo.browser_registered(lesson["id"], g.browser_token):
             result = "browser_used"

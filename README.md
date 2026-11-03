@@ -75,7 +75,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the seventeen behavior tests, which use isolated temporary databases:
+Run the twenty behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -242,3 +242,26 @@ This deters casual submissions for friends but does not establish identity or
 physical presence: clearing cookies, private browsing, or another browser/device
 can bypass it. Stronger verification needs an additional identity/presence check.
 Students who enter incorrect details should contact their lecturer.
+
+## Classroom location check
+
+1. On the lecturer session page choose **Set classroom location**. Stand in the
+   classroom and use **Use my current location**, or enter its known coordinates.
+   Set the radius (default 100 metres) and save. Browser location on a phone often
+   gives better results than on a laptop. Use the public HTTPS link.
+2. Students choose **Share my current location**, approve their browser's location
+   prompt, then confirm attendance. Location sharing is optional; no permission
+   produces **Not shared**. Location is saved with the check-in, not continuously
+   tracked. Previously saved attendance has no location.
+3. The lecturer sees coordinates, reported accuracy, distance, and a comparison;
+   the CSV contains the same fields. Student pages do not display other locations.
+
+The comparison uses both the student's and reference location's reported accuracy.
+**Outside reference area** means distance minus their combined accuracy is greater
+than the radius. **Within reference area** means distance plus combined accuracy
+is inside the radius. Otherwise the result is **Uncertain accuracy**. No classroom
+reference produces **Classroom not set**. Updating the reference recalculates checks.
+
+Location can be denied, inaccurate indoors, or spoofed. These are distance checks,
+not proof of identity or physical absence. Do not automatically penalize students
+based on these labels. No classroom coordinates are assumed or filled in for you.

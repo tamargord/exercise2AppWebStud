@@ -10,7 +10,7 @@ from unittest.mock import patch
 import qrcode
 from concurrent.futures import ThreadPoolExecutor
 
-from exer2WebAppStud import AttendanceRepository, create_app, israel_time
+from exer2WebAppStud import AttendanceRepository, create_app, israel_time, location_check
 
 
 class AttendanceTests(unittest.TestCase):
@@ -18,6 +18,48 @@ class AttendanceTests(unittest.TestCase):
         self.assertEqual(israel_time("2026-11-03T20:04:12+00:00"), "03/11/2026 22:04:12")
         self.assertEqual(israel_time("2026-07-03T20:04:12+00:00"), "03/07/2026 23:04:12")
         self.assertEqual(israel_time("2026-11-03T23:04:12+00:00"), "04/11/2026 01:04:12")
+
+    def test_location_distance_accuracy_and_missing(self):
+        lesson = dict(latitude=32.0, longitude=34.0, accuracy=10, radius_m=100)
+        record = dict(latitude=32.0, longitude=34.0, accuracy=20)
+        self.assertEqual(location_check(lesson, record)["location_status"], "Within reference area")
+        record["latitude"] = 32.01
+        checked = location_check(lesson, record)
+        self.assertEqual(checked["location_status"], "Outside reference area")
+        self.assertGreater(checked["distance_m"], 1000)
+        record["accuracy"] = 2000
+        self.assertEqual(location_check(lesson, record)["location_status"], "Uncertain accuracy")
+        record["latitude"] = None
+        self.assertEqual(location_check(lesson, record)["location_status"], "Not shared")
+
+    def test_location_settings_privacy_persistence_and_csv(self):
+        path = self.detail + "/location"
+        self.post(path, latitude="32", longitude="34", accuracy="5", radius="100")
+        self.assertIsNone(self.repo.find_session(self.code)["latitude"])
+        self.login()
+        self.post(path, latitude="32", longitude="34", accuracy="5", radius="100")
+        self.assertEqual(self.repo.find_session(self.code)["latitude"], 32)
+        self.post("/lecturer/logout")
+        self.post(self.join, student_id="123", name="Dana", latitude="33", longitude="35", accuracy="15")
+        self.assertNotIn(b"33.00000", self.client.get(self.join).data)
+        restarted = create_app(self.config).extensions["attendance"]
+        row = restarted.records(restarted.find_session(self.code)["id"])[0]
+        self.assertEqual(row["latitude"], 33)
+        self.login()
+        self.assertIn(b"Outside reference area", self.client.get(self.detail).data)
+        rows = list(csv.reader(io.StringIO(self.client.get(self.detail + "/export").data.decode("utf-8-sig"))))
+        self.assertEqual(rows[1][5:8], ["33.0", "35.0", "15.0"])
+        self.assertEqual(rows[1][-1], "Outside reference area")
+
+    def test_invalid_location_and_no_permission(self):
+        for values in [("nan", "34", "5"), ("91", "34", "5"), ("32", "181", "5"),
+                       ("32", "34", "-1"), ("32", "", "5")]:
+            response = self.post(self.join, student_id="123", name="Dana",
+                latitude=values[0], longitude=values[1], accuracy=values[2])
+            self.assertIn(b"Location is invalid", response.data)
+        self.assertEqual(self.repo.records(self.repo.find_session(self.code)["id"]), [])
+        self.post(self.join, student_id="123", name="Dana")
+        self.assertIsNone(self.repo.records(self.repo.find_session(self.code)["id"])[0]["latitude"])
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

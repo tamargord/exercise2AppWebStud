@@ -61,3 +61,8 @@ different identifiers from one browser, persistence, logout, separate lectures,
 separate browsers, and upgrading an existing database without losing attendance.
 The Edge attendance workflow also passed. This cookie-based restriction is a
 deterrent and does not verify physical presence or identity.
+
+Location check: twenty behavior tests passed, including coordinates validation,
+no-location check-in, reference authorization, distance/uncertainty, persistence,
+CSV and privacy. Edge used simulated browser geolocation to test sharing and the
+lecturer comparison. Real classroom GPS accuracy still requires a phone test.
