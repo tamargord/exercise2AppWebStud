@@ -65,7 +65,7 @@ zeros and avoid numeric precision loss.
 
 ## Verification
 
-Run the thirteen behavior tests, which use isolated temporary databases:
+Run the sixteen behavior tests, which use isolated temporary databases:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
@@ -219,3 +219,16 @@ Web-based Teaching Tool, supplied as `I2SE_Exe2.docx.pdf`.
 The general website QR opens the name/identifier attendance form directly when
 exactly one lecture is open. With multiple open lectures, students choose their
 lecture first. With no open lectures, the page asks the lecturer to start one.
+
+## One attendance registration per browser per lecture
+
+New check-ins store a random browser token alongside the attendance record. A
+signed, persistent browser cookie keeps that token across reloads and lecturer
+logout. The database enforces one registration per browser token per lecture,
+including simultaneous requests. The same browser can attend later lectures.
+Existing records are preserved and cannot be linked retroactively to a browser.
+
+This deters casual submissions for friends but does not establish identity or
+physical presence: clearing cookies, private browsing, or another browser/device
+can bypass it. Stronger verification needs an additional identity/presence check.
+Students who enter incorrect details should contact their lecturer.

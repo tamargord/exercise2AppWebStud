@@ -4,6 +4,7 @@ import csv
 import io
 from pathlib import Path
 import tempfile
+import sqlite3
 import unittest
 from unittest.mock import patch
 import qrcode
@@ -90,6 +91,7 @@ class AttendanceTests(unittest.TestCase):
 
     def test_csv_unicode_formula_and_escaping(self):
         self.post(self.join, student_id="123", name="=SUM(1,2)")
+        self.client.delete_cookie("attendance_browser")  # A different student's browser.
         self.post(self.join, student_id="456", name="דנה כהן")
         self.login()
         response = self.client.get(self.detail + "/export")
@@ -171,8 +173,10 @@ class AttendanceTests(unittest.TestCase):
 
     def test_chosen_identifier_duplicate_per_lecture_and_csv(self):
         for identifier in ["student-42", "-42"]:
+            self.client.delete_cookie("attendance_browser")
             self.assertIn(b"You're checked in.", self.post(self.join,
                 student_id=identifier, name="Dana").data)
+        self.client.delete_cookie("attendance_browser")
         self.assertIn(b"Already checked in.", self.post(self.join,
             student_id="student-42", name="Different name").data)
         another = self.repo.create_session("Next lecture")
@@ -183,6 +187,49 @@ class AttendanceTests(unittest.TestCase):
         self.assertEqual(len(rows), 3)
         self.assertEqual(rows[1][2], "student-42")
         self.assertEqual(rows[2][2], "'-42")
+
+    def test_browser_cannot_register_friend_even_after_logout(self):
+        self.post(self.join, student_id="123", name="Dana")
+        self.assertNotIn(b'id="name"', self.client.get(self.join).data)
+        self.login()
+        self.post("/lecturer/logout")
+        response = self.post(self.join, student_id="456", name="Friend")
+        self.assertIn(b"cannot register another student", response.data)
+        self.assertEqual(len(self.repo.records(self.repo.find_session(self.code)["id"])), 1)
+        another = self.repo.create_session("Next lecture")
+        response = self.post(f"/join/{another}", student_id="123", name="Dana")
+        self.assertIn(b"You're checked in.", response.data)
+        # A separate browser can still register a different student in the first lecture.
+        self.client = self.app.test_client()
+        self.assertIn(b"You're checked in.", self.post(self.join,
+            student_id="456", name="Friend").data)
+
+    def test_simultaneous_different_ids_same_browser_and_restart(self):
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda number: self.repo.check_in(
+                self.code, str(number), "Student", "same-browser"), range(6)))
+        self.assertEqual(results.count("recorded"), 1)
+        self.assertEqual(results.count("browser_used"), 5)
+        restarted = create_app(self.config).extensions["attendance"]
+        self.assertTrue(restarted.browser_registered(self.repo.find_session(self.code)["id"], "same-browser"))
+
+    def test_existing_database_upgrade_preserves_attendance(self):
+        path = str(Path(self.temp.name) / "old.sqlite3")
+        with sqlite3.connect(path) as db:
+            db.executescript("""
+                CREATE TABLE class_sessions(id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+                    code TEXT NOT NULL UNIQUE, is_open INTEGER NOT NULL DEFAULT 1);
+                CREATE TABLE attendance(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL,
+                    student_id TEXT NOT NULL, name TEXT NOT NULL, checked_in_at TEXT NOT NULL,
+                    UNIQUE(session_id, student_id));
+                INSERT INTO class_sessions VALUES(1, 'Previous lecture', 'OLD123', 1);
+                INSERT INTO attendance VALUES(1, 1, '123', 'Dana', '2026-11-03T12:00:00+00:00');
+            """)
+        db.close()
+        upgraded = AttendanceRepository(path)
+        self.assertEqual(upgraded.records(1)[0]["name"], "Dana")
+        self.assertEqual(upgraded.check_in("OLD123", "456", "New student", "browser"), "recorded")
+        self.assertEqual(upgraded.check_in("OLD123", "789", "Friend", "browser"), "browser_used")
 
 
 if __name__ == "__main__":

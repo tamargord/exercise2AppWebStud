@@ -55,3 +55,9 @@ Attendance QR update: twelve behavior tests and the Edge workflow passed. Checks
 cover QR generation with the public session link, lecturer-only QR access, QR
 removal on closure, rejection through saved links, chosen identifiers, duplicate
 prevention per lecture, and spreadsheet formula escaping for identifiers.
+
+Browser registration restriction: sixteen tests passed, including concurrent
+different identifiers from one browser, persistence, logout, separate lectures,
+separate browsers, and upgrading an existing database without losing attendance.
+The Edge attendance workflow also passed. This cookie-based restriction is a
+deterrent and does not verify physical presence or identity.

@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 from functools import wraps
 from contextlib import contextmanager
 
-from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 
 class AttendanceRepository:
@@ -39,6 +40,9 @@ class AttendanceRepository:
                     name TEXT NOT NULL, kind TEXT NOT NULL,
                     message TEXT NOT NULL, submitted_at TEXT NOT NULL);
             """)
+            if "browser_token" not in {column["name"] for column in db.execute("PRAGMA table_info(attendance)")}:
+                db.execute("ALTER TABLE attendance ADD COLUMN browser_token TEXT")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS attendance_browser ON attendance(session_id, browser_token)")
 
     @contextmanager
     def connect(self):
@@ -91,17 +95,27 @@ class AttendanceRepository:
             return db.execute("SELECT * FROM feedback WHERE session_id = ? ORDER BY id DESC",
                               (session_id,)).fetchall()
 
-    def check_in(self, code, student_id, name):
+    def browser_registered(self, session_id, browser_token):
+        with self.connect() as db:
+            return db.execute("SELECT 1 FROM attendance WHERE session_id = ? AND browser_token = ?",
+                              (session_id, browser_token)).fetchone() is not None
+
+    def check_in(self, code, student_id, name, browser_token=None):
         with self.connect() as db:
             # Serialize closure and check-in to avoid accepting a late check-in.
             db.execute("BEGIN IMMEDIATE")
             lesson = db.execute("SELECT * FROM class_sessions WHERE code = ?", (code,)).fetchone()
             if lesson is None or not lesson["is_open"]:
                 return "closed"
+            if browser_token:
+                previous = db.execute("SELECT student_id FROM attendance WHERE session_id = ? AND browser_token = ?",
+                                      (lesson["id"], browser_token)).fetchone()
+                if previous:
+                    return "duplicate" if previous["student_id"] == student_id else "browser_used"
             try:
-                db.execute("""INSERT INTO attendance(session_id, student_id, name, checked_in_at)
-                    VALUES (?, ?, ?, ?)""", (lesson["id"], student_id, name,
-                    datetime.now(timezone.utc).isoformat(timespec="seconds")))
+                db.execute("""INSERT INTO attendance(session_id, student_id, name, checked_in_at, browser_token)
+                    VALUES (?, ?, ?, ?, ?)""", (lesson["id"], student_id, name,
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"), browser_token))
             except sqlite3.IntegrityError:
                 return "duplicate"
         return "recorded"
@@ -137,6 +151,27 @@ def create_app(test_config=None):
     app.config["PUBLIC_URL"] = os.environ.get("APP_PUBLIC_URL", "").rstrip("/")
     repo = AttendanceRepository(app.config["DATABASE"])
     app.extensions["attendance"] = repo
+    browser_signer = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="attendance-browser")
+
+    @app.before_request
+    def identify_browser():
+        try:
+            g.browser_token = browser_signer.loads(request.cookies.get("attendance_browser", ""),
+                                                   max_age=180 * 24 * 60 * 60)
+            if not isinstance(g.browser_token, str):
+                raise BadSignature("Invalid browser token")
+            g.new_browser = False
+        except BadSignature:
+            g.browser_token = secrets.token_hex(32)
+            g.new_browser = True
+
+    @app.after_request
+    def remember_browser(response):
+        if g.get("new_browser"):
+            response.set_cookie("attendance_browser", browser_signer.dumps(g.browser_token),
+                                max_age=180 * 24 * 60 * 60, httponly=True,
+                                secure=request.is_secure, samesite="Lax")
+        return response
 
     def lecturer_only(view):
         @wraps(view)
@@ -286,8 +321,10 @@ def create_app(test_config=None):
             elif not name or len(name) > 100 or any(ord(char) < 32 for char in name):
                 flash("Enter your full name (up to 100 characters).", "error")
             else:
-                result = repo.check_in(code, student_id, name)
+                result = repo.check_in(code, student_id, name, g.browser_token)
                 lesson = lesson_or_404(code)
+        elif lesson["is_open"] and repo.browser_registered(lesson["id"], g.browser_token):
+            result = "browser_used"
         return render_template("page.html", page="join", lesson=lesson, result=result)
 
     return app
