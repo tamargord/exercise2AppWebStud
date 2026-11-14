@@ -1,112 +1,54 @@
-# Initial technical tools report
+# Technical tools report
 
-Evaluation date: 2 November 2026. Scope: the first attendance milestone.
-This is an initial report; it does not cover the remaining features or replace
-the assignment's classroom demonstration.
+Evaluation date: 14 November 2026. This revision replaces the earlier attendance-only report. Scope: all five assignment features and their supporting design. Tests use synthetic data and temporary databases.
 
-## Tools selected and tested
+## Selected tools and practical evidence
 
-| Tool | Purpose | Practical test and result |
-| --- | --- | --- |
-| Python 3.14 and Flask 3.1.3 | Web server, forms, routes, templates, signed login sessions | Installed in a local virtual environment. Lecturer login, session creation, student check-in, and closure passed through an actual HTTP server and Edge browser. |
-| Python sqlite3 / SQLite | Local persistent storage | Reopening the app against the same database retained attendance. Six simultaneous check-ins with the same student ID yielded exactly one record. |
-| Python csv | Spreadsheet export | CSV download passed in Edge. Parsed exports preserved Unicode names, columns, and UTC timestamps. Formula-like names were escaped. |
-| HTML and CSS | Smartphone-friendly student interface | Edge with mobile emulation at 320px and 390px widths showed no horizontal page overflow. Student and lecturer screenshots were visually inspected. |
-| Python unittest | Repeatable behavior verification | Eight tests passed for persistence, validation, authorization/logout, session creation/closure, CSV, unknown codes/CSRF, concurrency/session separation, and HTML escaping. |
-| Playwright 1.64.1 with installed Microsoft Edge | Browser automation for the prototype | Full lecturer/student workflow passed, including duplicate check-in, attendance table, CSV download, and closed-session message. Optional development dependency only. |
+| Tool | Purpose | Executed check and result | Remaining limit |
+| --- | --- | --- | --- |
+| Python 3.14 / Flask 3.1.3 / Jinja | Web application, validated forms, signed session login, CSRF, escaped UI | 47 behavior tests pass; actual temporary HTTP servers exercised by four Edge browser scripts | Classroom network and production hosting not established |
+| SQLite / Python sqlite3 | Persistence and atomic constraints | Attendance migration/restart, concurrent duplicate prevention, one live quiz, private teaching tasks, opt-in peer selection and class-deletion cascades pass | Large-class load not measured |
+| Python csv | Spreadsheet-compatible attendance export | Downloaded CSV checked by attendance browser flow; behavior checks cover Unicode, identifiers, formula escaping and timezone conversion | Actual Excel import remains a human acceptance check |
+| qrcode 8.2 / Pillow | Per-class and quiz invitation images | QR endpoint authentication, PNG generation, configured public address and class-closure invalidation pass | Physical phone scan still needs rehearsal |
+| HTML/CSS and browser geolocation | Smartphone interface and reported-campus comparison | Real Edge with simulated GPS covers permission denial/delay, valid check-in and 320px/390px layouts | Real indoor GPS accuracy and permissions not tested |
+| Browser service worker and localStorage | Disconnected feedback | Edge network switched offline; composer reloaded; draft survived another reload; failed send retained it; reconnection delivered exactly one message | One connected HTTPS initialization required; browser/origin-local storage |
+| Reused quiz engine and curated OOP bank | Live custom polls and graded quizzes | Teacher-written ungraded poll, live counts and closure pass; random quiz/score workflow passes | Polls are multiple-choice; no free-text polling |
+| Prompt composition and manual result import | Summaries and deep homework review without embedded credentials | Actual browser forms build/save prompts, import labeled test fixtures, publish summaries and enforce private reviews; repository tests verify consenting same-assignment comparisons | Imported fixtures test application behavior, not LLM output quality |
+| Optional OpenAI Responses API adapter | Automatic summary/review generation | Mock HTTP response tests verify request shape, store=false, completed output parsing, external-sharing consent and recoverable provider/incomplete-output errors | No real provider call made; account/model access, cost, latency and quality remain unverified |
+| unittest | Repeatable behavior verification | 47 tests pass on this revision | Not evidence of external-service or classroom completion |
+| Playwright 1.64.1 with installed Edge | End-to-end behavior and mobile emulation | attendance, quiz, saved-summary and new teaching/offline browser scripts all pass; screenshots inspected | Emulation is not a physical device |
+| Mermaid in Markdown | Design diagrams | Component, low-level class, data relationship and four sequence diagrams authored against actual source classes/flows | View in a Mermaid-capable Markdown viewer such as GitHub |
 
-## Design rationale
+## Why these tools
 
-Flask provides a small Python web application without a separate frontend build.
-SQLite provides persistent storage without installing a database server. Plain
-HTML/CSS avoids a native phone installation and external font or script services.
-CSV provides a simple downloadable spreadsheet-compatible attendance table.
+Flask and SQLite keep the classroom demo small and avoid a frontend build or database service. CSV satisfies the online/offline spreadsheet outcome through a table and downloadable file. The existing quiz engine can also represent a current-lesson opinion poll by storing a null correct answer.
 
-Official references used:
+Transcript export from a recording tool avoids an unnecessary Zoom/Meet integration. This project consumes the supplied text rather than claiming to ingest video files. The external AI boundary supports both a configured API and manual prompt/result composition, consistent with the assignment's preference for reusing tools. Homework text is never executed.
 
-- [Flask installation](https://flask.palletsprojects.com/en/stable/installation/)
-- [Flask SQLite pattern](https://flask.palletsprojects.com/en/stable/patterns/sqlite3/)
+Service workers cache only the public offline composer and assets. localStorage retains explicitly saved drafts, and server-side request identifiers make retries idempotent within the browser identity. This supplies disconnected drafting without caching private lecturer data or pretending delivery can occur without a connection.
 
-## Limits and remaining practical checks
+## Verification run
 
-- Physical phone access and classroom Wi-Fi connectivity have not been tested.
-  Run the phone-to-laptop demo before marking that requirement complete.
-- The lecturer session page now refreshes every 10 seconds; there is no live push update.
-- Student identifiers are self-entered. Duplicate prevention is per identifier
-  per session and does not verify student identity or physical presence.
-- CSV import may require setting the student ID column to text to preserve
-  leading zeros and long identifiers. An actual Excel import has not been tested.
-- This is a local HTTP demonstration with one lecturer role, not a publicly
-  deployed service. Production hosting and large-class load testing remain open.
-- Polls, transcription, video summarization, and homework review tools
-  have not been implemented or tested. Their evaluation remains part of the full
-  assignment deliverables.
+All commands run from the project folder with the existing virtual environment:
 
-## Update: 3 November 2026
+- python -m unittest -v: 47 passed.
+- python browser_smoke.py: passed lecturer/attendance/location/export/edit/delete workflow.
+- python browser_quiz_smoke.py: passed random quiz, waiting room, live counts and score reveal.
+- python browser_summary_smoke.py: passed saved-example navigation, source links and mobile layout.
+- python browser_teaching_smoke.py: passed custom poll, transcript prompt/import/publication, private homework review and genuine browser offline reload/save/retry/send.
+- git diff --check: passed for tracked changes.
 
-Comments and suggestions now persist in SQLite and are visible only in the lecturer
-session view. Submission remains available after attendance closes. Ten behavior
-tests passed, including feedback validation, CSRF, privacy, persistence, session
-separation, and escaped HTML. The existing Edge attendance workflow test also passed.
-Disconnected submission is not supported; outside-class feedback requires a
-connection to the running application.
+Behavior tests use isolated data. Browser AI results are visibly labeled fixtures. Generated screenshots and local logs stay under ignored instance or temporary directories; they are not classroom evidence.
 
-Attendance QR update: twelve behavior tests and the Edge workflow passed. Checks
-cover QR generation with the public session link, lecturer-only QR access, QR
-removal on closure, rejection through saved links, chosen identifiers, duplicate
-prevention per lecture, and spreadsheet formula escaping for identifiers.
+## External tool evaluation still required
 
-Browser registration restriction: sixteen tests passed, including concurrent
-different identifiers from one browser, persistence, logout, separate lectures,
-separate browsers, and upgrading an existing database without losing attendance.
-The Edge attendance workflow also passed. This cookie-based restriction is a
-deterrent and does not verify physical presence or identity.
+Before final submission, evaluate an actual recording transcript and two consenting homework examples with an actual LLM. Use the criteria in testing-strategy.md: source coverage, unsupported claims, rubric evidence, useful tests and accurate approach comparison. Record provider/model/date and errors corrected. The optional API is not claimed to be tested live merely because its adapter tests pass.
 
-Location check: twenty behavior tests passed, including coordinates validation,
-no-location check-in, reference authorization, distance/uncertainty, persistence,
-CSV and privacy. Edge used simulated browser geolocation to test sharing and the
-lecturer comparison. Real classroom GPS accuracy still requires a phone test.
+Rehearse on a real smartphone using the actual classroom connection and current HTTPS origin. Open CSV in spreadsheet software, preserving identifiers as text. Perform the timed classroom demonstration and record the course submission receipt. These cannot be established by this development environment.
 
-Location submission fix: 23 tests passed, including missing-coordinate rejection
-after sharing is attempted, retaining coordinates on validation errors, and adding
-a missing location only to the same browser record once. The Edge test delayed
-the geolocation callback and verified attendance submission stays disabled until
-coordinates arrive. Previously collected location is never overwritten.
+## Official references consulted
 
-Current policy update: location is now mandatory for all new attendance submissions.
-The 23 behavior tests pass with valid simulated GPS for successful check-ins and
-explicit rejection tests for missing, invalid and skipped location. Edge verifies
-that denial keeps submission disabled, no skip control exists, and valid GPS
-enables attendance. Historical no-location behavior described above is superseded.
-
-Class management: 25 behavior tests passed, covering rename persistence, validation,
-preserved records and closure, authorization/CSRF, deletion confirmation, removal of
-related records and invalidation of old links. Edge exercised editing and deleting
-a temporary class. No real classroom records were deleted during verification.
-
-Campus-area update: the location comparison now uses a configurable circular
-campus radius (default 1,000 m), rather than GPS uncertainty thresholds. It reports
-Within campus radius or Outside campus radius. Accuracy is still displayed.
-This supersedes the previous three-way classroom classification. The behavior
-and browser checks passed, including acceptance inside the campus radius even
-when reported accuracy is poor.
-
-Visual redesign: 25 behavior tests passed. Edge verified the full attendance,
-location, CSV, edit and deletion flow and checked student/lecturer dashboard
-widths of 320px and 390px. Desktop dashboard, class detail and mobile form
-screenshots were rendered and inspected.
-
-## Bug review: 3 November 2026
-
-Reproduced and fixed inconsistent class-name validation, invalid GPS remaining in
-retry forms, an existing browser check-in incorrectly showing another registration
-form on malformed requests, and feedback failing if the lecturer deletes the class
-during submission. The latter now returns a normal not-found page. Location
-permission failure now preserves the lecturer's entered campus coordinates. GPS
-readiness checks validate finite values and valid coordinate ranges. The join
-code also has an explicit label.
-
-All 29 behavior tests passed. Edge verified login, class creation, mandatory GPS,
-denied/delayed location, preservation of campus coordinates on failure, attendance,
-CSV, closure, editing, deletion and 320px/390px layouts. No JavaScript page errors
-occurred in that workflow. Checks used temporary records and simulated location.
+- [Flask documentation](https://flask.palletsprojects.com/en/stable/)
+- [OpenAI create-response reference](https://developers.openai.com/api/reference/resources/responses/methods/create) — request and response contract for the optional adapter.
+- [MDN: Using service workers](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers) — public offline cache and secure-context deployment requirements.
+- [Cloudflare installation](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) — obtain the launcher dependency on another machine.

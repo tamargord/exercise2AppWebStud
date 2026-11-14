@@ -8,8 +8,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if page == "detail" %}<meta http-equiv="refresh" content="10">{% endif %}
-  <title>Classroom | Attendance</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='modern1') }}">
+  <title>Classroom | {{ 'Lesson summaries' if page in ['summary', 'summaries'] else 'Attendance' }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='summaries1') }}">
 </head>
 <body class="{{ 'lecturer-view' if session.get('lecturer') else 'student-view' }} page-{{ page }}">
   <div class="app-shell {{ 'with-rail' if page == 'dashboard' else '' }}">
@@ -20,6 +20,7 @@
       <nav aria-label="Lecturer navigation">
         <a class="nav-item {{ 'active' if page == 'dashboard' else '' }}" href="{{ url_for('dashboard') }}"><span class="nav-icon" aria-hidden="true">&#9638;</span> Dashboard</a>
         {% if lesson is defined %}<a class="nav-item {{ 'active' if page == 'detail' else '' }}" href="{{ url_for('detail', code=lesson.code) }}"><span class="nav-icon" aria-hidden="true">&#9636;</span> This class</a><a class="nav-item" href="{{ url_for('detail', code=lesson.code) }}#attendance"><span class="nav-icon" aria-hidden="true">&#10003;</span> Attendance</a><a class="nav-item" href="{{ url_for('detail', code=lesson.code) }}#feedback"><span class="nav-icon" aria-hidden="true">&#9675;</span> Feedback</a>{% endif %}
+        <a class="nav-item {{ 'active' if page in ['summaries', 'summary'] else '' }}" href="{{ url_for('lesson_summaries') }}"><span class="nav-icon" aria-hidden="true">&#9776;</span> Lesson summaries</a>
         <a class="nav-item" href="{{ url_for('home') }}"><span class="nav-icon" aria-hidden="true">&#8599;</span> Student page</a>
       </nav>
       <div class="sidebar-note"><span class="note-orbit" aria-hidden="true">&#10022;</span><strong>More teaching.<br>Less admin.</strong><p>Your classroom, all together.</p></div>
@@ -30,10 +31,15 @@
       {% if session.get('lecturer') %}<span class="topbar-title">{{ 'My dashboard' if page == 'dashboard' else 'Class workspace' }}</span><div class="topbar-account"><span class="workspace-pill"><i></i> Lecturer workspace</span><span class="avatar" aria-label="Lecturer">L</span></div>
       {% else %}<a class="brand" href="{{ url_for('home') }}"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Classroom<span class="brand-dot">.</span></a><a class="quiet" href="{{ url_for('login') }}">Lecturer login <span aria-hidden="true">&#8599;</span></a>{% endif %}
     </header>
-    <main class="{{ 'wide' if page in ['dashboard', 'detail'] else 'narrow' }}">
+    <main class="{{ 'wide' if page in ['dashboard', 'detail', 'summaries', 'summary'] else 'narrow' }}">
     {% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
-    {% if page == 'home' %}
+    {% if page in ['teaching', 'teaching_task'] %}
+      {% include 'teaching.html' %}
+    {% elif page in ['summaries', 'summary'] %}
+      {% include 'lesson_summaries.html' %}
+    {% elif page == 'home' %}
       <p class="eyebrow">LESS ADMIN. MORE LEARNING.</p><h1>Your class.<br>Your place in it.</h1>
+      <p><a class="button secondary" href="{{ url_for('lesson_summaries') }}">Browse lesson summaries</a></p>
       {% if active_lessons %}<p class="lead">Choose your lecture, then enter your name and student ID to mark attendance.</p>
       {% for lesson in active_lessons %}<a class="session-row" href="{{ url_for('join', code=lesson.code) }}"><strong>{{ lesson.title }}</strong><span>Mark attendance</span></a>{% endfor %}
       {% else %}<p class="lead">No lecture is open for attendance yet. Your lecturer needs to start a session first. Then scan the QR code again to enter your name.</p>{% endif %}
@@ -48,10 +54,13 @@
       <section id="start-session" class="card start-card"><span class="eyebrow">LET'S GET STARTED</span><h2>Start a session</h2><form method="post" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><div><label for="title">Class name</label><input id="title" name="title" placeholder="Introduction to Software Engineering" required maxlength="120"></div><button>Start session</button></form></section>
       <h2 id="sessions" class="section-title">Your sessions <span class="count">{{ lessons|length }}</span></h2>
       {% for lesson in lessons %}<a class="session-row" href="{{ url_for('detail', code=lesson.code) }}"><div><strong>{{ lesson.title }}</strong><p class="muted">Code {{ lesson.code }} · {{ lesson.attendance_count }} checked in</p></div><span class="status {{ 'open' if lesson.is_open else '' }}">{{ 'Open' if lesson.is_open else 'Closed' }}</span></a>{% else %}<section class="empty">No sessions yet. Start your first class above.</section>{% endfor %}
+    {% elif page.startswith('quiz_') %}
+      {% include 'quiz_pages.html' %}
     {% elif page == 'detail' %}
       <a class="back" href="{{ url_for('dashboard') }}">← All sessions</a><p class="eyebrow">CLASS SESSION <span class="status {{ 'open' if lesson.is_open else '' }}">{{ 'Open' if lesson.is_open else 'Closed' }}</span></p><h1>{{ lesson.title }}</h1>
-      <div class="actions class-actions"><a class="button secondary" href="{{ url_for('edit_class', code=lesson.code) }}">Edit class</a><a class="button danger-outline" href="{{ url_for('delete_class', code=lesson.code) }}">Delete class</a></div>
-      <div class="session-overview"><section class="card share"><div><h2>{{ "Invite your students" if lesson.is_open else "Lecture ended" }}</h2>{% if lesson.is_open %}<p class="muted">Students open the link or enter this code on the home page.</p><img class="session-qr" src="{{ url_for('session_qr', code=lesson.code) }}" alt="Scan to open this class on your phone" width="240" height="240"><p class="muted">Scan with your phone camera. No installation or class code entry needed. This QR accepts attendance only until the lecturer closes this session.</p><p class="code-label">Class join code</p><div class="join-code">{{ lesson.code }}</div><a class="share-link" href="{{ join_url }}">{{ join_url }}</a><p class="muted">Use the public link for mobile data, or the same network for a local link.</p>{% else %}<p class="muted">The attendance QR code is no longer active. Saved attendance remains available below.</p>{% endif %}</div><div class="total"><strong>{{ records|length }}</strong><span>checked in</span></div></section>
+      <div class="actions class-actions"><a class="button" href="{{ url_for('quizzes.manage', code=lesson.code) }}">Live polls &amp; OOP quizzes</a><a class="button secondary" href="{{ url_for('edit_class', code=lesson.code) }}">Edit class</a><a class="button danger-outline" href="{{ url_for('delete_class', code=lesson.code) }}">Delete class</a></div>
+      <p><a class="button secondary" href="{{ url_for('teaching', code=lesson.code) }}">Class summaries &amp; homework</a></p>
+      <div class="session-overview"><section class="card share"><div><h2>{{ "Invite your students" if lesson.is_open else "Lecture ended" }}</h2>{% if lesson.is_open %}<p class="muted">Students open the link or enter this code on the home page.</p><img class="session-qr" src="{{ url_for('session_qr', code=lesson.code) }}" alt="Scan to open this class on your phone" width="240" height="240"><p class="muted">Scan with your phone camera. No installation or class code entry needed. This QR accepts attendance only until the lecturer closes this session.</p><p class="code-label">Class join code</p><div class="join-code">{{ lesson.code }}</div><a class="share-link" href="{{ join_url }}">{{ join_url }}</a><p class="muted">Use the public HTTPS link on phones: location sharing requires a secure connection.</p>{% else %}<p class="muted">The attendance QR code is no longer active. Saved attendance remains available below.</p>{% endif %}</div><div class="total"><strong>{{ records|length }}</strong><span>checked in</span></div></section>
       <section class="card"><h2>Campus location</h2>{% if lesson.latitude is not none %}<p>Reference: {{ '%.5f'|format(lesson.latitude) }}, {{ '%.5f'|format(lesson.longitude) }}. Radius: {{ lesson.radius_m|round|int }} m. Reference accuracy: {{ lesson.accuracy|round|int }} m.</p>{% else %}<p>No campus location set. Set a reference point on campus before students check in.</p>{% endif %}<a class="button secondary" href="{{ url_for('classroom_location', code=lesson.code) }}">Set campus location</a><p class="muted small">The campus radius is an approximate area around your reference point. Reported GPS accuracy is shown for information; it does not change the distance check. Location may be inaccurate or spoofed. Missing or distant location does not prove absence. Changing the reference recalculates the displayed checks.</p></section>
       </div><div id="attendance" class="toolbar"><h2>Attendance</h2><div class="actions"><a class="button secondary" href="{{ url_for('detail', code=lesson.code) }}">Refresh</a><a class="button" href="{{ url_for('export', code=lesson.code) }}">Download CSV</a></div></div>
       <p class="muted">Dates: day/month/year. Times: 24-hour Israel time, with daylight saving applied automatically.</p>
@@ -62,7 +71,10 @@
       {% if lesson.is_open %}<form class="close-form" method="post" action="{{ url_for('close', code=lesson.code) }}"><input type="hidden" name="csrf" value="{{ session.csrf }}"><p class="muted">Finished? Closing the session stops new check-ins.</p><button class="secondary">Close session</button></form>{% endif %}
     {% elif page == 'join' %}
       <p class="eyebrow">STUDENT CHECK-IN · {{ lesson.code }}</p><h1>{{ lesson.title }}</h1>
-      {% if result == 'recorded' %}<section class="card success"><div class="success-icon">✓</div><h2>You're checked in.</h2><p>Your attendance has been saved. You can close this page.</p></section>
+      <section class="card quiz-invite"><p class="eyebrow">JOIN IN</p><h2>Live polls &amp; OOP quizzes</h2><p>Answer your lecturer's questions from this phone. Check in first, then open the quiz room.</p><a class="button" href="{{ url_for('quizzes.student_list', code=lesson.code) }}">Open quiz room</a></section>
+      <p><a class="button secondary" href="{{ url_for('lesson_summaries') }}">Review lesson summaries</a></p>
+      <p><a class="button secondary" href="{{ url_for('teaching', code=lesson.code) }}">Class summaries &amp; homework</a></p>
+      {% if result == 'recorded' %}<section class="card success"><div class="success-icon">✓</div><h2>You're checked in.</h2><p>Your attendance has been saved. Open the quiz room above to answer live questions.</p></section>
       {% elif result == 'browser_used' %}<section class="card success"><h2>Already checked in.</h2><p>This browser has already registered attendance for this lecture. You cannot register another student here. Contact your lecturer if you made a mistake.</p></section>
       {% elif result == 'duplicate' %}<section class="card success"><h2>Already checked in.</h2><p>Your identifier already has an attendance record for this class. No duplicate was added.</p></section>
       {% elif not lesson.is_open or result == 'closed' %}<section class="card"><h2>This session is closed.</h2><p>New check-ins are no longer available. Contact your lecturer if you need help.</p></section>
@@ -72,7 +84,7 @@
     {% elif page == 'edit_class' %}
       <a class="back" href="{{ url_for('detail', code=lesson.code) }}">Back to class</a><h1>Edit class</h1><p class="lead">Rename this class. Its QR code, student link, attendance, and feedback stay connected to it.</p><section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="title">Class name</label><input id="title" name="title" maxlength="120" required value="{{ request.form.get('title', lesson.title) }}"><button>Save class name</button></form></section>
     {% elif page == 'delete_class' %}
-      <a class="back" href="{{ url_for('detail', code=lesson.code) }}">Back to class</a><h1>Delete class?</h1><section class="card"><h2>{{ lesson.title }}</h2><p>This permanently deletes this class, {{ attendance_count }} attendance record(s), and {{ feedback_count }} comment(s) or suggestion(s). Its student link and QR code will stop working. This cannot be undone.</p><p><a href="{{ url_for('export', code=lesson.code) }}">Download attendance CSV before deleting</a></p><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label class="confirmation"><input type="checkbox" name="confirm_delete" value="yes" required> I understand and want to delete this class and its records.</label><button class="danger">Permanently delete class</button></form><p><a href="{{ url_for('detail', code=lesson.code) }}">Cancel and keep class</a></p></section>
+      <a class="back" href="{{ url_for('detail', code=lesson.code) }}">Back to class</a><h1>Delete class?</h1><section class="card"><h2>{{ lesson.title }}</h2><p>This permanently deletes this class, {{ attendance_count }} attendance record(s), and {{ feedback_count }} comment(s) or suggestion(s). All its quizzes and quiz responses will also be deleted. Its student link and QR code will stop working. This cannot be undone.</p><p><a href="{{ url_for('export', code=lesson.code) }}">Download attendance CSV before deleting</a></p><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label class="confirmation"><input type="checkbox" name="confirm_delete" value="yes" required> I understand and want to delete this class and its records.</label><button class="danger">Permanently delete class</button></form><p><a href="{{ url_for('detail', code=lesson.code) }}">Cancel and keep class</a></p></section>
     {% elif page == 'location' %}
       <a class="back" href="{{ url_for('detail', code=lesson.code) }}">Back to attendance</a><h1>Campus location</h1><p class="lead">Use a reference point on campus or enter its coordinates. Students within the campus radius are accepted by the distance check. Phone GPS is often more accurate than a laptop indoors. Use the HTTPS public website to share location.</p>
       <section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><button type="button" class="secondary" data-geolocation>Use my current location</button><p id="location-status" class="muted" role="status">The reference is used only for this lecture.</p>
@@ -83,7 +95,8 @@
     {% elif page == 'feedback' %}
       <a class="back" href="{{ url_for('join', code=lesson.code) }}">Back to attendance</a>
       <p class="eyebrow">STUDENT FEEDBACK</p><h1>{{ lesson.title }}</h1>
-      <p class="lead">Share feedback during or after class. Your message is saved for your lecturer. An internet connection to this app is required.</p>
+      <p class="lead">Share feedback during or after class. Send now while connected, or prepare an offline draft to send later.</p>
+      <p><a class="button secondary" href="{{ url_for('offline_feedback', code=lesson.code) }}">Open offline feedback</a> <span class="muted">Open once while connected to prepare this browser.</span></p>
       <section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
       <label for="feedback-name">Name (optional)</label><input id="feedback-name" name="name" maxlength="100" autocomplete="name" dir="auto" value="{{ request.form.get('name', '') }}">
       <label for="kind">Message type</label><select id="kind" name="kind"><option value="comment" {{ 'selected' if request.form.get('kind') == 'comment' }}>Comment</option><option value="suggestion" {{ 'selected' if request.form.get('kind') == 'suggestion' }}>Suggestion</option></select>
@@ -99,8 +112,10 @@
       <section class="rail-card guide-card"><span class="guide-icon" aria-hidden="true">&#8599;</span><h2>A smooth start.</h2><ol><li>Create your class session.</li><li>Set the campus location.</li><li>Share the session QR code.</li><li>Watch check-ins come in.</li></ol></section>
       <p class="rail-footnote"><span aria-hidden="true">&#8599;</span> Space to focus on what matters.</p>
     </aside>{% endif %}
-    <footer>CLASSROOM <span>A little more connected.</span></footer>
+    <footer>CLASSROOM <a href="{{ url_for('lesson_summaries') }}">Lesson summaries</a></footer>
   </div>
 <script src="{{ url_for('static', filename='location.js', v='4') }}" defer></script>
+{% if page.startswith('quiz_') %}<script src="{{ url_for('static', filename='quizzes.js') }}" defer></script>{% endif %}
+{% if page == 'teaching_task' %}<script src="{{ url_for('static', filename='teaching.js') }}" defer></script>{% endif %}
 </body>
 </html>

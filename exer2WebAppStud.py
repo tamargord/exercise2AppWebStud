@@ -17,8 +17,11 @@ from zoneinfo import ZoneInfo
 from functools import wraps
 from contextlib import contextmanager
 
-from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from quizzes import QuizRepository, register_quizzes
+from lesson_summaries import register_lesson_summaries
+from teaching_ai import register_teaching_ai
 
 
 ISRAEL_TIME = ZoneInfo("Asia/Jerusalem")
@@ -86,6 +89,9 @@ class AttendanceRepository:
             if "browser_token" not in {column["name"] for column in db.execute("PRAGMA table_info(attendance)")}:
                 db.execute("ALTER TABLE attendance ADD COLUMN browser_token TEXT")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS attendance_browser ON attendance(session_id, browser_token)")
+            if 'client_request_id' not in {column['name'] for column in db.execute('PRAGMA table_info(feedback)')}:
+                db.execute('ALTER TABLE feedback ADD COLUMN client_request_id TEXT')
+            db.execute('CREATE UNIQUE INDEX IF NOT EXISTS feedback_request ON feedback(session_id, client_request_id)')
             for table, additions in {
                 "attendance": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "location_added_at": "TEXT"},
                 "class_sessions": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "radius_m": "REAL"},
@@ -94,6 +100,7 @@ class AttendanceRepository:
                 for name, sql_type in additions.items():
                     if name not in columns:
                         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+        self.quizzes = QuizRepository(self)
 
     @contextmanager
     def connect(self):
@@ -133,7 +140,9 @@ class AttendanceRepository:
 
     def close(self, session_id):
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("UPDATE class_sessions SET is_open = 0 WHERE id = ?", (session_id,))
+            db.execute("UPDATE quizzes SET is_open = 0 WHERE session_id = ?", (session_id,))
 
     def rename_session(self, session_id, title):
         with self.connect() as db:
@@ -142,6 +151,7 @@ class AttendanceRepository:
     def delete_session(self, session_id):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM quizzes WHERE session_id=?", (session_id,))
             db.execute("DELETE FROM feedback WHERE session_id=?", (session_id,))
             db.execute("DELETE FROM attendance WHERE session_id=?", (session_id,))
             db.execute("DELETE FROM class_sessions WHERE id=?", (session_id,))
@@ -151,12 +161,13 @@ class AttendanceRepository:
             db.execute("UPDATE class_sessions SET latitude=?, longitude=?, accuracy=?, radius_m=? WHERE id=?",
                        (*location, radius, session_id))
 
-    def add_feedback(self, session_id, name, kind, message):
+    def add_feedback(self, session_id, name, kind, message, client_request_id=None):
         with self.connect() as db:
-            cursor = db.execute("""INSERT INTO feedback(session_id, name, kind, message, submitted_at)
-                SELECT ?, ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM class_sessions WHERE id=?)""",
-                (session_id, name, kind, message, datetime.now(timezone.utc).isoformat(timespec="seconds"), session_id))
-            return cursor.rowcount == 1
+            cursor = db.execute("""INSERT OR IGNORE INTO feedback(session_id, name, kind, message, submitted_at, client_request_id)
+                SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM class_sessions WHERE id=?)""",
+                (session_id, name, kind, message, datetime.now(timezone.utc).isoformat(timespec="seconds"), client_request_id, session_id))
+            return cursor.rowcount == 1 or (client_request_id is not None and db.execute(
+                'SELECT 1 FROM feedback WHERE session_id=? AND client_request_id=?', (session_id, client_request_id)).fetchone() is not None)
 
     def feedback(self, session_id):
         with self.connect() as db:
@@ -217,7 +228,7 @@ def local_address():
 def create_app(test_config=None):
     app = Flask(__name__)
     app.add_template_filter(israel_time, "israel_time")
-    app.config.update(MAX_CONTENT_LENGTH=16_384, SESSION_COOKIE_HTTPONLY=True,
+    app.config.update(MAX_CONTENT_LENGTH=262_144, SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax")
     if test_config is None:
         instance = Path(app.instance_path)
@@ -423,6 +434,36 @@ def create_app(test_config=None):
         flash("Session closed. Attendance is saved.", "success")
         return redirect(url_for("detail", code=code))
 
+    @app.get('/service-worker.js')
+    def service_worker():
+        response = app.send_static_file('service-worker.js')
+        response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+    @app.get('/offline-feedback')
+    def offline_feedback():
+        return app.send_static_file('offline-feedback.html')
+
+    @app.get('/join/<code>/feedback-token')
+    def feedback_token(code):
+        lesson_or_404(code.upper())
+        return jsonify(csrf=session['csrf']), 200, {'Cache-Control': 'no-store'}
+
+    @app.post('/join/<code>/feedback-sync')
+    def feedback_sync(code):
+        lesson = lesson_or_404(code.upper())
+        name = request.form.get('name', '').strip()
+        message = request.form.get('message', '').strip()
+        kind = request.form.get('kind', '')
+        nonce = request.form.get('request_id', '')
+        if (len(name) > 100 or any(ord(c) < 32 for c in name) or not message or len(message) > 2000
+                or any(ord(c) < 32 and c not in '\n\r\t' for c in message)
+                or kind not in ('comment', 'suggestion') or not re.fullmatch(r'[a-f0-9-]{36}', nonce)):
+            return jsonify(error='Check the name, message, and message type before sending.'), 400
+        if not repo.add_feedback(lesson['id'], name, kind, message, g.browser_token + ':' + nonce):
+            abort(404)
+        return jsonify(saved=True)
+
     @app.get("/lecturer/session/<code>/export")
     @lecturer_only
     def export(code):
@@ -488,6 +529,9 @@ def create_app(test_config=None):
             flash(str(error), "error")
         return redirect(url_for("join", code=lesson["code"]))
 
+    register_quizzes(app, repo, lecturer_only, lesson_or_404, student_url)
+    register_lesson_summaries(app)
+    register_teaching_ai(app, repo, lecturer_only, lesson_or_404)
     return app
 
 

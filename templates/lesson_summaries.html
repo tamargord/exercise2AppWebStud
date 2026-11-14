@@ -1,0 +1,26 @@
+{% if page == 'summaries' %}
+  <p class="eyebrow">WATCH. REVIEW. UNDERSTAND.</p><h1>Lesson summaries.</h1>
+  <p class="lead">AI-generated study notes from recorded lessons. Revisit the key ideas, jump to the explanation, and check your understanding.</p>
+  <div class="summary-library">
+  {% for slug, item in summaries.items() %}
+    <article class="card summary-library-card"><div class="summary-cover" aria-hidden="true"><span>{ }</span><p>OBJECT ORIENTED<br>PROGRAMMING</p><span class="summary-cover-label">4 CORE CONCEPTS</span></div>
+      <div class="summary-card-content"><p class="eyebrow">AI-GENERATED SUMMARY</p><h2><a href="{{ url_for('lesson_summary', slug=slug) }}">{{ item.title }}</a></h2><p>{{ item.overview }}</p><p class="muted">{{ item.author }} &middot; {{ item.duration }} video &middot; {{ item.reading_time }}</p><a class="button" href="{{ url_for('lesson_summary', slug=slug) }}">Read lesson summary <span aria-hidden="true">&#8594;</span></a></div>
+    </article>
+  {% endfor %}
+  </div>
+{% else %}
+  <a class="back" href="{{ url_for('lesson_summaries') }}">&#8592; All lesson summaries</a>
+  <p class="eyebrow">RECORDED LESSON &middot; AI-GENERATED SUMMARY</p><h1>{{ summary.title }}</h1>
+  <p class="lead">{{ summary.author }} &middot; {{ summary.duration }} video &middot; {{ summary.reading_time }}</p>
+  <div class="summary-layout">
+    <div class="summary-notes">
+      <section class="card summary-overview"><p class="eyebrow">THE BIG IDEA</p><h2>A clearer way to organize code.</h2><p>{{ summary.overview }}</p><p class="muted">{{ summary.source_note }}</p></section>
+      {% for chapter in summary.chapters %}
+      <section class="card summary-chapter" id="{{ chapter.title|lower }}"><div class="summary-chapter-heading"><span class="summary-number">0{{ loop.index }}</span><div><p class="eyebrow">CORE CONCEPT</p><h2>{{ chapter.title }}</h2></div><a class="summary-timestamp" href="{{ summary.source_url }}&amp;t={{ chapter.seconds }}s" target="_blank" rel="noopener noreferrer" aria-label="Watch {{ chapter.title }} at {{ chapter.time }}">{{ chapter.time }} &#8599;</a></div><p>{{ chapter.text }}</p><p class="summary-takeaway"><strong>Remember:</strong> {{ chapter.takeaway }}</p></section>
+      {% endfor %}
+      <section class="card summary-overview"><p class="eyebrow">BRINGING IT TOGETHER</p><h2>Four concepts, one goal.</h2><p>{{ summary.recap }}</p><a href="{{ summary.shared_url }}" target="_blank" rel="noopener noreferrer">Watch the recap at 6:24 &#8599;</a></section>
+      <section class="card summary-practice"><p class="eyebrow">CHECK YOUR UNDERSTANDING</p><h2>Try it yourself.</h2><p class="muted">Extra AI-written revision questions. Think of your answer before opening the explanation.</p>{% for item in summary.practice %}<details><summary>{{ item.question }}</summary><p>{{ item.answer }}</p></details>{% endfor %}</section>
+    </div>
+    <aside class="summary-source" aria-label="Original lesson and chapter navigation"><section class="card"><p class="eyebrow">THE ORIGINAL RECORDING</p><details class="summary-player"><summary class="summary-video-launch"><span aria-hidden="true">&#9654;</span>Play recorded lesson</summary><div class="summary-video"><iframe src="https://www.youtube-nocookie.com/embed/{{ summary.video_id }}" title="{{ summary.video_title }} by {{ summary.author }}" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></details><h2>{{ summary.video_title }}</h2><p class="muted">{{ summary.author }}</p><a class="button secondary" href="{{ summary.source_url }}" target="_blank" rel="noopener noreferrer">Watch on YouTube &#8599;</a><nav aria-label="Summary chapters"><h2>In this lesson</h2>{% for chapter in summary.chapters %}<a href="#{{ chapter.title|lower }}"><span>{{ chapter.title }}</span><span>{{ chapter.time }}</span></a>{% endfor %}</nav><p class="muted small">Source: English auto-generated video captions. These notes summarize the spoken lesson; diagrams and on-screen details may need the original video.</p></section></aside>
+  </div>
+{% endif %}
