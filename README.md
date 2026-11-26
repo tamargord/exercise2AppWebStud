@@ -6,7 +6,7 @@ The main feature is attendance: students scan a QR code, fill in their details, 
 
 The assignment focuses on software design, so the repository includes the requirements, use cases, diagrams, and testing plan as well as the application.
 here is a video I made to present the project:
-https://www.youtube.com/watch?v=3ffCVlG1k34
+[https://www.youtube.com/watch?v=3ffCVlG1k34](https://www.youtube.com/watch?v=_Vn4gOE-47E)
 
 ## 1. What the app includes
 
