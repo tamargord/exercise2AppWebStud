@@ -5,6 +5,8 @@ This project is part of the Introduction to Software Engineering course. The ide
 The main feature is attendance: students scan a QR code, fill in their details, and the lecturer gets a saved attendance list that can be downloaded as a CSV file. The project also includes feedback, polls, lesson summaries, and homework reviews.
 
 The assignment focuses on software design, so the repository includes the requirements, use cases, diagrams, and testing plan as well as the application.
+here is a video I made to present the project:
+https://www.youtube.com/watch?v=3ffCVlG1k34
 
 ## 1. What the app includes
 
