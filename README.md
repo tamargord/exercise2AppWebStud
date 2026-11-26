@@ -166,14 +166,3 @@ For the browser checks, install the development requirements and make sure Micro
 ```
 
 The latest local run passed **47 behavior tests and all four browser checks**. Tests use temporary databases and sample data. AI responses in these tests are mocked or labeled test examples, so they do not show the quality of a real AI service.
-
-## 7. Current limitations and remaining work
-
-The app and design documents are ready for a classroom rehearsal. The following checks still need to be completed:
-
-- Test a real phone on the classroom network, including location sharing and offline feedback.
-- Open an exported CSV in the intended spreadsheet program.
-- Try an actual AI tool with a recording transcript and two consenting homework samples, then check the results.
-- Perform the classroom demonstration and submit the repository through the course form.
-
-This is a course prototype running on a demonstration server. Keep passwords, API keys, student data, and the `instance/` folder out of Git. When committing, include the new source files, templates, tests, and documents.
