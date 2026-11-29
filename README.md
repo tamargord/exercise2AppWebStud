@@ -1,6 +1,7 @@
 # Exercise 2 - Classroom Teaching App
 
 **Live website** | [Student page](https://classroom-teaching-app.onrender.com/) | Lecturer sign-in [https://classroom-teaching-app.onrender.com/lecturer](https://classroom-teaching-app.onrender.com/lecturer)
+the lecturer password is :100Score
 
 Use these links from any device with internet access. The setup commands below are for running a separate copy on your own computer.
 
@@ -52,7 +53,7 @@ py -m venv .venv
 .\.venv\Scripts\python.exe exer2WebAppStud.py
 ```
 
-For local development, keep the server running and open `http://127.0.0.1:5000/lecturer` on the computer running it. The lecturer password is 100Score. To choose a different password, set the `LECTURER_PASSWORD` environment variable before starting the app.
+ Lecturer sign-in: [https://classroom-teaching-app.onrender.com/lecturer](https://classroom-teaching-app.onrender.com/lecturer). The lecturer password is 100Score. To choose a different password, set the `LECTURER_PASSWORD` environment variable before starting the app.
 
 Class data and the generated login settings are saved in the local `instance/` folder. Closing and reopening the app does not remove the saved records.
 
