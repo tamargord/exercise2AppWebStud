@@ -52,7 +52,7 @@ py -m venv .venv
 .\.venv\Scripts\python.exe exer2WebAppStud.py
 ```
 
-Open [the lecturer dashboard](http://127.0.0.1:5000/lecturer). The lecturer password is 100Score. To choose a different password, set the `LECTURER_PASSWORD` environment variable before starting the app.
+For local development, keep the server running and open `http://127.0.0.1:5000/lecturer` on the computer running it. The lecturer password is 100Score. To choose a different password, set the `LECTURER_PASSWORD` environment variable before starting the app.
 
 Class data and the generated login settings are saved in the local `instance/` folder. Closing and reopening the app does not remove the saved records.
 
