@@ -127,7 +127,7 @@ class AttendanceTests(unittest.TestCase):
         self.assertIn(b"Outside campus radius", self.client.get(self.detail).data)
         rows = list(csv.reader(io.StringIO(self.client.get(self.detail + "/export").data.decode("utf-8-sig"))))
         self.assertEqual(rows[1][5:8], ["33.0", "35.0", "15.0"])
-        self.assertEqual(rows[1][-1], "Outside campus radius")
+        self.assertEqual(rows[1][rows[0].index("Location check")], "Outside campus radius")
 
     def test_invalid_location_and_no_permission(self):
         for values in [("nan", "34", "5"), ("91", "34", "5"), ("32", "181", "5"),
@@ -174,7 +174,7 @@ class AttendanceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.config = dict(TESTING=True, SECRET_KEY="test-only", LECTURER_PASSWORD="test-password",
+        self.config = dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY="test-only", LECTURER_PASSWORD="test-password",
                            DATABASE=str(Path(self.temp.name) / "attendance.sqlite3"))
         self.app = create_app(self.config)
         self.client = self.app.test_client()

@@ -11,7 +11,7 @@ from exer2WebAppStud import create_app
 
 def main():
     with tempfile.TemporaryDirectory() as directory:
-        app = create_app(dict(TESTING=True, SECRET_KEY='quiz-browser', LECTURER_PASSWORD='password',
+        app = create_app(dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY='quiz-browser', LECTURER_PASSWORD='password',
                               DATABASE=str(Path(directory) / 'test.sqlite3')))
         attendance = app.extensions['attendance']
         code = attendance.create_session('Object Oriented Programming')

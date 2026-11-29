@@ -11,7 +11,7 @@ class LessonSummaryTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        app = create_app(dict(TESTING=True, SECRET_KEY='summary-test', LECTURER_PASSWORD='password',
+        app = create_app(dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY='summary-test', LECTURER_PASSWORD='password',
                               DATABASE=str(Path(directory.name) / 'test.sqlite3')))
         self.client = app.test_client()
 

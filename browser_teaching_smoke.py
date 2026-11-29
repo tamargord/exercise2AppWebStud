@@ -11,7 +11,7 @@ from exer2WebAppStud import create_app
 
 def main():
     with tempfile.TemporaryDirectory() as directory:
-        app = create_app(dict(TESTING=True, SECRET_KEY='browser', LECTURER_PASSWORD='password',
+        app = create_app(dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY='browser', LECTURER_PASSWORD='password',
                               OPENAI_API_KEY='', OPENAI_MODEL='', DATABASE=str(Path(directory) / 'demo.db')))
         repo = app.extensions['attendance']
         code = repo.create_session('Software Engineering')

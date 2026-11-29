@@ -1,0 +1,38 @@
+{% if page == 'email_setup' %}
+<a class="back" href="{{ url_for('dashboard') }}">Back to dashboard</a><h1>Email verification.</h1>
+<section class="card"><h2>Student check-in settings</h2><p>Active student email addresses: <strong>{{ roster_count }}</strong></p><p>Email sender: <strong>{{ 'Configured' if mail_ready else 'Not configured' }}</strong></p><p>New attendance needs a code sent to an address in the class roster. Existing records are kept and are not marked as verified retroactively.</p>{% if not mail_ready %}<p>On the computer running the app, run this command from the project folder:</p><pre class="message">.\.venv\Scripts\python.exe setup_email.py</pre><p>It asks for your Gmail address and app password locally. Do not use your normal Gmail password. Restart the app after setup.</p>{% endif %}<p>Import updated addresses with <code>manage_roster.py</code>. Student lists and email settings stay in the ignored instance folder.</p></section>
+{% else %}
+<p class="eyebrow">STUDENT CHECK-IN &middot; {{ lesson.code }}</p><h1>{{ lesson.title }}</h1>
+{% if verified %}
+<section class="card success"><h2>Email confirmed.</h2><p>{{ challenge.name }} &middot; {{ challenge.email }}</p><p>Now share your location to finish checking in. The name and email are taken from this verification request.</p></section>
+<section class="card"><form method="post" action="{{ url_for('join', code=lesson.code) }}"><input type="hidden" name="csrf" value="{{ session.csrf }}">{{ student_location_fields() }}<button disabled>Confirm attendance</button></form></section>
+{% else %}
+<p class="lead">Enter your full name and the email you used for the class list. Confirm the code sent to that address before recording attendance.</p>
+{% if not mail_ready %}<p class="notice error">Email check-in is waiting for the lecturer to configure the email sender. Attendance cannot be recorded without verification.</p>{% endif %}
+<section class="card">
+  <h2>{{ 'Request another code' if awaiting_code else 'Confirm your identity' }}</h2>
+  <form method="post" action="{{ url_for('request_email_code', code=lesson.code) }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label for="student-name">Full name</label>
+    <input id="student-name" name="name" autocomplete="name" maxlength="100" dir="auto" value="{{ request.form.get('name', '') }}" required>
+    <label for="student-email">Your email from the class list</label>
+    <input id="student-email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ request.form.get('email', '') }}" required>
+    <button {{ 'disabled' if not mail_ready }}>Email me a verification code</button>
+  </form>
+  {% if awaiting_code %}
+  <section id="enter-email-code">
+    <h2>Enter your email code</h2>
+    <form method="post" action="{{ url_for('verify_email', code=lesson.code) }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <label for="verification-code">Six-digit email code</label>
+      <input id="verification-code" name="verification_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <button>Confirm my email</button>
+    </form>
+    <p class="muted">Check your inbox and spam folder. Enter the code in this browser within 10 minutes. You have up to five attempts.</p>
+  </section>
+  {% endif %}
+  <p class="muted">Only listed email addresses can check in. Your lecturer can see the name and verified email. Verification confirms email ownership; it does not prove physical attendance.</p>
+</section>
+{% endif %}
+<p><a href="{{ url_for('feedback', code=lesson.code) }}">Send a comment or suggestion</a></p>
+{% endif %}

@@ -1,5 +1,6 @@
 """Mobile-friendly classroom attendance prototype."""
 
+import argparse
 import csv
 import hmac
 import io
@@ -11,6 +12,7 @@ from pathlib import Path
 import secrets
 import socket
 import sqlite3
+import webbrowser
 import qrcode
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -19,9 +21,11 @@ from contextlib import contextmanager
 
 from flask import Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from werkzeug.serving import make_server
 from quizzes import QuizRepository, register_quizzes
 from lesson_summaries import register_lesson_summaries
 from teaching_ai import register_teaching_ai
+from email_verification import register_email_verification
 
 
 ISRAEL_TIME = ZoneInfo("Asia/Jerusalem")
@@ -93,13 +97,15 @@ class AttendanceRepository:
                 db.execute('ALTER TABLE feedback ADD COLUMN client_request_id TEXT')
             db.execute('CREATE UNIQUE INDEX IF NOT EXISTS feedback_request ON feedback(session_id, client_request_id)')
             for table, additions in {
-                "attendance": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "location_added_at": "TEXT"},
+                "attendance": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "location_added_at": "TEXT",
+                               "email": "TEXT", "email_verified_at": "TEXT"},
                 "class_sessions": {"latitude": "REAL", "longitude": "REAL", "accuracy": "REAL", "radius_m": "REAL"},
             }.items():
                 columns = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
                 for name, sql_type in additions.items():
                     if name not in columns:
                         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+            db.execute('CREATE UNIQUE INDEX IF NOT EXISTS attendance_email ON attendance(session_id,email)')
         self.quizzes = QuizRepository(self)
 
     @contextmanager
@@ -226,13 +232,13 @@ def local_address():
 
 
 def create_app(test_config=None):
-    app = Flask(__name__)
+    app = Flask(__name__, instance_path=os.environ.get("APP_INSTANCE_PATH") or None)
     app.add_template_filter(israel_time, "israel_time")
     app.config.update(MAX_CONTENT_LENGTH=262_144, SESSION_COOKIE_HTTPONLY=True,
-                      SESSION_COOKIE_SAMESITE="Lax")
+                      SESSION_COOKIE_SAMESITE="Lax", EMAIL_VERIFICATION_REQUIRED=True)
     if test_config is None:
         instance = Path(app.instance_path)
-        instance.mkdir(exist_ok=True)
+        instance.mkdir(parents=True, exist_ok=True)
         credentials_file = instance / "credentials.json"
         if not credentials_file.exists():
             credentials_file.write_text(json.dumps({"secret": secrets.token_hex(32),
@@ -244,6 +250,8 @@ def create_app(test_config=None):
     else:
         app.config.update(test_config)
     app.config["PUBLIC_URL"] = os.environ.get("APP_PUBLIC_URL", "").rstrip("/")
+    if app.config["PUBLIC_URL"].startswith("https://"):
+        app.config["SESSION_COOKIE_SECURE"] = True
     repo = AttendanceRepository(app.config["DATABASE"])
     app.extensions["attendance"] = repo
     browser_signer = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="attendance-browser")
@@ -472,7 +480,7 @@ def create_app(test_config=None):
         writer = csv.writer(output)
         writer.writerow(["Session ID", "Class", "Student ID", "Student name", "Check-in date and time (Israel - Asia/Jerusalem)",
                          "Latitude", "Longitude", "Accuracy (m)", "Distance from campus reference (m)",
-                         "Location added later (Israel time)", "Location check"])
+                         "Location added later (Israel time)", "Location check", "Email", "Email verified (Israel time)"])
         def safe_cell(value):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for record in repo.records(lesson["id"]):
@@ -481,7 +489,8 @@ def create_app(test_config=None):
                              safe_cell(record["name"]), israel_time(record["checked_in_at"]), record["latitude"],
                              record["longitude"], record["accuracy"], checked["distance_m"],
                              israel_time(record["location_added_at"]) if record["location_added_at"] else "",
-                             checked["location_status"]])
+                             checked["location_status"], safe_cell(record['email'] or ''),
+                             israel_time(record['email_verified_at']) if record['email_verified_at'] else ''])
         return Response("\ufeff" + output.getvalue(), mimetype="text/csv",
             headers={"Content-Disposition": f'attachment; filename="attendance-{code}.csv"'})
 
@@ -495,6 +504,29 @@ def create_app(test_config=None):
         if repo.browser_registered(lesson["id"], g.browser_token):
             return render_template("page.html", page="join", lesson=lesson, result="browser_used",
                 can_add_location=repo.browser_missing_location(lesson["id"], g.browser_token))
+        if app.config['EMAIL_VERIFICATION_REQUIRED']:
+            show_email_checkin = app.extensions['email_checkin_page']
+            if request.method == 'POST':
+                verification = app.extensions['email_verification']
+                challenge_id = session.get('email_challenge', '')
+                challenge = verification.current(challenge_id, lesson['id'], g.browser_token)
+                if not challenge or not challenge['verified']:
+                    flash('Confirm your email code before recording attendance.', 'error')
+                    return show_email_checkin(lesson)
+                try:
+                    location = read_location(request.form)
+                    if location is None:
+                        raise ValueError('Location sharing is required. Share your location before confirming attendance.')
+                except ValueError as error:
+                    flash(str(error), 'error')
+                    return show_email_checkin(lesson, reset_location=True)
+                result = verification.check_in(code, challenge_id, g.browser_token, location)
+                if result == 'unverified':
+                    flash('Email verification expired. Request and confirm a new code.', 'error')
+                    return show_email_checkin(lesson)
+                lesson = lesson_or_404(code)
+                return render_template('page.html', page='join', lesson=lesson, result=result)
+            return show_email_checkin(lesson)
         if request.method == "POST":
             try:
                 location = read_location(request.form)
@@ -532,11 +564,30 @@ def create_app(test_config=None):
     register_quizzes(app, repo, lecturer_only, lesson_or_404, student_url)
     register_lesson_summaries(app)
     register_teaching_ai(app, repo, lecturer_only, lesson_or_404)
+    register_email_verification(app, repo, lesson_or_404, lecturer_only)
     return app
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Run the classroom teaching app.")
+    parser.add_argument("--open-browser", action="store_true", help="Start a local demo and open the lecturer sign-in page.")
+    args = parser.parse_args()
     app = create_app()
+    if args.open_browser:
+        # Let the OS reserve a free port before handing the URL to the browser.
+        with make_server("127.0.0.1", 0, app, threaded=True) as server:
+            app.config["PUBLIC_URL"] = f"http://127.0.0.1:{server.port}"
+            url = f"{app.config['PUBLIC_URL']}/lecturer"
+            print(f"Lecturer dashboard: {url}", flush=True)
+            print(f"Lecturer password: {app.config['LECTURER_PASSWORD']}", flush=True)
+            print("Keep this window open while using the app. Press Ctrl+C to stop.", flush=True)
+            try:
+                webbrowser.open(url)
+            except webbrowser.Error:
+                print("Open the dashboard address above in your browser.", flush=True)
+            server.serve_forever()
+        return
+
     port = int(os.environ.get("PORT", "5000"))
     print(f"Lecturer dashboard: http://127.0.0.1:{port}/lecturer", flush=True)
     print(f"Lecturer password: {app.config['LECTURER_PASSWORD']}", flush=True)

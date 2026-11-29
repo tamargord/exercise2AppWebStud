@@ -9,7 +9,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% if page == "detail" %}<meta http-equiv="refresh" content="10">{% endif %}
   <title>Classroom | {{ 'Lesson summaries' if page in ['summary', 'summaries'] else 'Attendance' }}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='summaries1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='presentation1') }}">
 </head>
 <body class="{{ 'lecturer-view' if session.get('lecturer') else 'student-view' }} page-{{ page }}">
   <div class="app-shell {{ 'with-rail' if page == 'dashboard' else '' }}">
@@ -33,18 +33,29 @@
     </header>
     <main class="{{ 'wide' if page in ['dashboard', 'detail', 'summaries', 'summary'] else 'narrow' }}">
     {% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
-    {% if page in ['teaching', 'teaching_task'] %}
+    {% if page in ['verify_email', 'email_setup'] %}
+      {% include 'verify_email.html' %}
+    {% elif page in ['teaching', 'teaching_task'] %}
       {% include 'teaching.html' %}
     {% elif page in ['summaries', 'summary'] %}
       {% include 'lesson_summaries.html' %}
     {% elif page == 'home' %}
       <p class="eyebrow">LESS ADMIN. MORE LEARNING.</p><h1>Your class.<br>Your place in it.</h1>
       <p><a class="button secondary" href="{{ url_for('lesson_summaries') }}">Browse lesson summaries</a></p>
-      {% if active_lessons %}<p class="lead">Choose your lecture, then enter your name and student ID to mark attendance.</p>
+      <p><a href="#project-presentation">Watch the project presentation</a></p>
+      {% if active_lessons %}<p class="lead">Choose your lecture, then confirm your name and class email to mark attendance.</p>
       {% for lesson in active_lessons %}<a class="session-row" href="{{ url_for('join', code=lesson.code) }}"><strong>{{ lesson.title }}</strong><span>Mark attendance</span></a>{% endfor %}
       {% else %}<p class="lead">No lecture is open for attendance yet. Your lecturer needs to start a session first. Then scan the QR code again to enter your name.</p>{% endif %}
       <section class="card"><h2>Join a class</h2><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="code">Class code</label><input id="code" name="code" placeholder="e.g. A1B2C3" required maxlength="6" autocomplete="off" autocapitalize="characters"><button>Find my class <span aria-hidden="true">→</span></button></form></section>
       <p class="muted">No downloads. Just your browser.</p>
+      <section id="project-presentation" class="card" aria-labelledby="project-presentation-title">
+        <h2 id="project-presentation-title">Project presentation</h2>
+        {% set presentation_url = url_for('static', filename='project-presentation.mp4') %}
+        <video class="project-video" aria-labelledby="project-presentation-title" controls playsinline preload="metadata">
+          <source src="{{ presentation_url }}" type="video/mp4">
+          <a href="{{ presentation_url }}">Open the presentation video</a>
+        </video>
+      </section>
     {% elif page == 'login' %}
       <p class="eyebrow">LECTURER SPACE</p><h1>Welcome back.</h1><p class="lead">Start a class and keep attendance in one place.</p>
       <section class="card"><form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}"><label for="password">Lecturer password</label><input type="password" id="password" name="password" required autocomplete="current-password"><button>Open dashboard</button></form></section>
@@ -52,6 +63,7 @@
       <p class="eyebrow">LECTURER SPACE</p><h1>Ready for class.</h1><p class="lead">Open a session, share the code, and let students check in.</p>
       <section class="welcome-card"><div><span class="eyebrow">YOUR TEACHING, SIMPLIFIED</span><h2>A place to learn.<br>A space to grow.</h2><p>Start a session. Share a QR. Bring everyone together.</p><a class="button light-button" href="#start-session">Create a class <span aria-hidden="true">&#8599;</span></a></div><div class="welcome-art" aria-hidden="true"><div class="art-ring"></div><div class="art-card"><span class="art-check">&#10003;</span><span>All together.</span><i></i><i></i></div><span class="art-spark">&#10022;</span></div></section>
       <section id="start-session" class="card start-card"><span class="eyebrow">LET'S GET STARTED</span><h2>Start a session</h2><form method="post" class="inline"><input type="hidden" name="csrf" value="{{ session.csrf }}"><div><label for="title">Class name</label><input id="title" name="title" placeholder="Introduction to Software Engineering" required maxlength="120"></div><button>Start session</button></form></section>
+      <p><a class="button secondary" href="{{ url_for('email_setup') }}">Email verification setup</a></p>
       <h2 id="sessions" class="section-title">Your sessions <span class="count">{{ lessons|length }}</span></h2>
       {% for lesson in lessons %}<a class="session-row" href="{{ url_for('detail', code=lesson.code) }}"><div><strong>{{ lesson.title }}</strong><p class="muted">Code {{ lesson.code }} · {{ lesson.attendance_count }} checked in</p></div><span class="status {{ 'open' if lesson.is_open else '' }}">{{ 'Open' if lesson.is_open else 'Closed' }}</span></a>{% else %}<section class="empty">No sessions yet. Start your first class above.</section>{% endfor %}
     {% elif page.startswith('quiz_') %}
@@ -64,7 +76,7 @@
       <section class="card"><h2>Campus location</h2>{% if lesson.latitude is not none %}<p>Reference: {{ '%.5f'|format(lesson.latitude) }}, {{ '%.5f'|format(lesson.longitude) }}. Radius: {{ lesson.radius_m|round|int }} m. Reference accuracy: {{ lesson.accuracy|round|int }} m.</p>{% else %}<p>No campus location set. Set a reference point on campus before students check in.</p>{% endif %}<a class="button secondary" href="{{ url_for('classroom_location', code=lesson.code) }}">Set campus location</a><p class="muted small">The campus radius is an approximate area around your reference point. Reported GPS accuracy is shown for information; it does not change the distance check. Location may be inaccurate or spoofed. Missing or distant location does not prove absence. Changing the reference recalculates the displayed checks.</p></section>
       </div><div id="attendance" class="toolbar"><h2>Attendance</h2><div class="actions"><a class="button secondary" href="{{ url_for('detail', code=lesson.code) }}">Refresh</a><a class="button" href="{{ url_for('export', code=lesson.code) }}">Download CSV</a></div></div>
       <p class="muted">Dates: day/month/year. Times: 24-hour Israel time, with daylight saving applied automatically.</p>
-      {% if records %}<div class="table-wrap"><table><thead><tr><th>Student name</th><th>Student ID / identifier</th><th>Date (Israel)</th><th>Time (Israel)</th><th>Reported location</th><th>Distance</th><th>Location check</th></tr></thead><tbody>{% for record in records %}<tr><td dir="auto">{{ record.name }}</td><td>{{ record.student_id }}</td><td>{{ record.checked_in_at|israel_time("%d/%m/%Y") }}</td><td>{{ record.checked_in_at|israel_time("%H:%M:%S") }}</td><td>{% if record.latitude is not none %}{{ '%.5f'|format(record.latitude) }}, {{ '%.5f'|format(record.longitude) }}<br>Accuracy: {{ record.accuracy|round|int }} m{% if record.location_added_at %}<br>Added later: {{ record.location_added_at|israel_time }}{% endif %}{% else %}Not shared{% endif %}</td><td>{{ (record.distance_m|string ~ ' m') if record.distance_m is not none else '-' }}</td><td>{{ record.location_status }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<section class="empty">Waiting for your first student. Share the class link to begin.</section>{% endif %}
+      {% if records %}<div class="table-wrap"><table><thead><tr><th>Student name</th><th>Identifier</th><th>Email verification</th><th>Date (Israel)</th><th>Time (Israel)</th><th>Reported location</th><th>Distance</th><th>Location check</th></tr></thead><tbody>{% for record in records %}<tr><td dir="auto">{{ record.name }}</td><td>{{ record.student_id }}</td><td>{% if record.email_verified_at %}{{ record.email }}<br>Confirmed: {{ record.email_verified_at|israel_time }}{% else %}Not email verified (older record){% endif %}</td><td>{{ record.checked_in_at|israel_time("%d/%m/%Y") }}</td><td>{{ record.checked_in_at|israel_time("%H:%M:%S") }}</td><td>{% if record.latitude is not none %}{{ '%.5f'|format(record.latitude) }}, {{ '%.5f'|format(record.longitude) }}<br>Accuracy: {{ record.accuracy|round|int }} m{% if record.location_added_at %}<br>Added later: {{ record.location_added_at|israel_time }}{% endif %}{% else %}Not shared{% endif %}</td><td>{{ (record.distance_m|string ~ ' m') if record.distance_m is not none else '-' }}</td><td>{{ record.location_status }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<section class="empty">Waiting for your first student. Share the class link to begin.</section>{% endif %}
       <h2 id="feedback" class="section-title">Comments and suggestions <span class="count">{{ feedback|length }}</span></h2>
       <p class="muted">Attendance and messages refresh automatically every 10 seconds. Messages remain available after attendance closes.</p>
       {% for item in feedback %}<article class="card feedback-item"><p class="muted">{{ item.kind|capitalize }} &middot; {{ item.name or 'Anonymous' }} &middot; {{ item.submitted_at|israel_time }} (Israel time)</p><p class="message" dir="auto">{{ item.message }}</p></article>{% else %}<section class="empty">No messages yet.</section>{% endfor %}

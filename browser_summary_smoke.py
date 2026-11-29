@@ -11,7 +11,7 @@ from exer2WebAppStud import create_app
 
 def main():
     with tempfile.TemporaryDirectory() as directory:
-        app = create_app(dict(TESTING=True, SECRET_KEY='summary-browser', LECTURER_PASSWORD='password',
+        app = create_app(dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY='summary-browser', LECTURER_PASSWORD='password',
                               DATABASE=str(Path(directory) / 'test.sqlite3')))
         server = make_server('127.0.0.1', 0, app, threaded=True)
         worker = threading.Thread(target=server.serve_forever, daemon=True)

@@ -13,7 +13,7 @@ class QuizTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.config = dict(TESTING=True, SECRET_KEY='quiz-test', LECTURER_PASSWORD='password',
+        self.config = dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY='quiz-test', LECTURER_PASSWORD='password',
                            DATABASE=str(Path(directory.name) / 'test.sqlite3'))
         self.app = create_app(self.config)
         self.repo = self.app.extensions['attendance']

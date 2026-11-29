@@ -8,15 +8,19 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 from exer2WebAppStud import create_app
+from github_homework import project_excerpt
 from teaching_ai import AIService
 
 
 class TeachingTests(unittest.TestCase):
+    project_url = 'https://github.com/example/counter'
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.config = dict(TESTING=True, SECRET_KEY='test', LECTURER_PASSWORD='password',
-                           OPENAI_API_KEY='', OPENAI_MODEL='', DATABASE=str(Path(directory.name) / 'test.db'))
+        self.config = dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY='test', LECTURER_PASSWORD='password',
+                           OPENAI_API_KEY='', OPENAI_MODEL='', DATABASE=str(Path(directory.name) / 'test.db'),
+                           HOMEWORK_PROJECTS=(('student@example.test', self.project_url),))
         self.app = create_app(self.config)
         self.repo = self.app.extensions['attendance']
         self.teaching = self.app.extensions['teaching']
@@ -121,6 +125,47 @@ class TeachingTests(unittest.TestCase):
         with self.repo.connect() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM teaching_tasks').fetchone()[0], 0)
             self.assertEqual(db.execute('SELECT COUNT(*) FROM teaching_work').fetchone()[0], 0)
+
+    def test_public_github_projects_use_rubric_and_private_peer_comparisons(self):
+        assignment = self.assignment()
+        with self.repo.connect() as db:
+            db.execute("UPDATE attendance SET email=? WHERE student_id='one'", ('student@example.test',))
+        self.assertIn(self.project_url.encode(), self.student.get(self.base).data)
+        self.assertNotIn(self.project_url.encode(), self.peer.get(self.base).data)
+        self.assertIn(self.project_url.encode(), self.teacher.get(self.base).data)
+        self.post(self.peer, self.base + '/homework', assignment_id=assignment,
+                  work='Peer uses composition.', share_comparison='yes')
+        with patch('teaching_ai.read_project', return_value='File: counter.py\nclass Counter: pass') as fetch:
+            self.post(self.student, self.base + '/homework', assignment_id=assignment, repository='https://localhost/a/b')
+            self.post(self.student, self.base + '/project-review', assignment_id=assignment, repository=self.project_url)
+            self.post(self.peer, self.base + '/homework', assignment_id=assignment, repository=self.project_url)
+            fetch.assert_not_called()
+            student_review = self.post(self.student, self.base + '/homework', assignment_id=assignment,
+                                       repository=self.project_url + '/tree/main', share_comparison='yes')
+            teacher_review = self.post(self.teacher, self.base + '/project-review', assignment_id=assignment,
+                                       repository=self.project_url)
+            for review in (student_review, teacher_review):
+                self.assertIn(b'File: counter.py', review.data)
+                self.assertIn(b'Peer uses composition.', review.data)
+                self.assertEqual(review.data.count(b'class Counter: pass'), 1)
+            self.assertEqual(self.student.get(teacher_review.request.path).status_code, 404)
+            self.assertIn(b'File: counter.py', self.teacher.get(student_review.request.path).data)
+
+    def test_project_excerpt_uses_text_without_packaged_assets_or_settings(self):
+        files = {
+            'README.md': b'README EXAMPLE',
+            'src/counter.py': b'class Counter: pass',
+            'tests/test_counter.py': b'def test_counter(): pass',
+            '.env': b'PRIVATE SETTING',
+            'node_modules/dependency.js': b'DEPENDENCY',
+            'data.py': b'BIN\x00ARY',
+        }
+        entries = [dict(type='blob', mode='100644', path=path, size=len(content)) for path, content in files.items()]
+        excerpt = project_excerpt(entries, lambda path, limit: files[path][:limit])
+        for path in ('README.md', 'src/counter.py', 'tests/test_counter.py'):
+            self.assertIn('File: ' + path, excerpt)
+        for omitted in ('PRIVATE SETTING', 'DEPENDENCY', 'data.py'):
+            self.assertNotIn(omitted, excerpt)
 
     def test_api_requires_consent_and_keeps_manual_path_on_failure(self):
         self.post(self.teacher, self.base + '/summaries', title='Lecture', transcript='Source')

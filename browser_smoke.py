@@ -13,7 +13,7 @@ from exer2WebAppStud import create_app
 
 def main():
     with tempfile.TemporaryDirectory() as directory:
-        app = create_app(dict(TESTING=True, SECRET_KEY="browser-test-only",
+        app = create_app(dict(TESTING=True, EMAIL_VERIFICATION_REQUIRED=False, SECRET_KEY="browser-test-only",
             LECTURER_PASSWORD="browser-test-password", DATABASE=str(Path(directory) / "test.sqlite3")))
         server = make_server("127.0.0.1", 0, app, threaded=True)
         worker = threading.Thread(target=server.serve_forever, daemon=True)

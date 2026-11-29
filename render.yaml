@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: classroom-teaching-app
+    runtime: python
+    plan: starter
+    buildCommand: python -m pip install -r requirements.txt waitress==3.0.2
+    startCommand: APP_PUBLIC_URL="$RENDER_EXTERNAL_URL" waitress-serve --host=0.0.0.0 --port="$PORT" --url-scheme=https --call exer2WebAppStud:create_app
+    healthCheckPath: /lecturer/login
+    disk:
+      name: classroom-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_INSTANCE_PATH
+        value: /var/data/classroom
+      - key: LECTURER_PASSWORD
+        generateValue: true
