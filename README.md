@@ -1,5 +1,9 @@
 # Exercise 2 - Classroom Teaching App
 
+**Live website** | [Student page](https://classroom-teaching-app.onrender.com/) | [Lecturer sign-in](https://classroom-teaching-app.onrender.com/lecturer)
+
+Use these links from any device with internet access. The setup commands below are for running a separate copy on your own computer.
+
 This project is part of the Introduction to Software Engineering course. The idea is to put a few useful classroom tools in one website, so students can use them from their phones and the lecturer can manage them from a laptop.
 
 The main feature is attendance: students scan a QR code, fill in their details, and the lecturer gets a saved attendance list that can be downloaded as a CSV file. The project also includes feedback, polls, lesson summaries, and homework reviews.
