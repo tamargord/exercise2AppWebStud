@@ -1,6 +1,6 @@
 # Exercise 2 - Classroom Teaching App
 
-**Live website** | [Student page](https://classroom-teaching-app.onrender.com/) | [Lecturer sign-in](https://classroom-teaching-app.onrender.com/lecturer)
+**Live website** | [Student page](https://classroom-teaching-app.onrender.com/) | Lecturer sign-in [https://classroom-teaching-app.onrender.com/lecturer](https://classroom-teaching-app.onrender.com/lecturer)
 
 Use these links from any device with internet access. The setup commands below are for running a separate copy on your own computer.
 
