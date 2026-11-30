@@ -3,8 +3,7 @@
 ## Open the live app
 
 - **Students** can open the [student page](https://classroom-teaching-app.onrender.com/) or scan the QR code shared by the lecturer.
-- **Lecturers** can sign in at [https://classroom-teaching-app.onrender.com/lecturer](https://classroom-teaching-app.onrender.com/lecturer). The service owner can find the hosted password under **Environment → `LECTURER_PASSWORD`** in Render. Share it privately with authorized lecturers or graders.
-
+- **Lecturers** can sign in at [https://classroom-teaching-app.onrender.com/lecturer](https://classroom-teaching-app.onrender.com/lecturer).The password is 100Score.
 The site runs on Render over HTTPS. You can open it from a phone or another computer while the developer's computer is off. For the separate Windows copy, see [Run a local copy](#3-run-a-local-copy).
 
 **[Watch the project presentation](https://classroom-teaching-app.onrender.com/static/project-presentation.mp4)** · 4 min 33 sec · [YouTube](https://www.youtube.com/watch?v=_Vn4gOE-47E)
